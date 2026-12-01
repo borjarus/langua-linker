@@ -1263,3 +1263,189 @@ fn grammar_translations_follow_the_bundle_until_the_text_changes() {
         1
     );
 }
+
+/// The German bundled decks as a deck archive, the layout of `content-pack sets`.
+fn german_archive() -> Vec<u8> {
+    let dir = content_dir();
+    let files: std::collections::BTreeMap<String, Vec<u8>> = [
+        "de_words_a1.json",
+        "de_words_a1.ndjson",
+        "de_sentences_a1.json",
+        "de_sentences_a1.ndjson",
+    ]
+    .iter()
+    .map(|name| ((*name).to_owned(), std::fs::read(dir.join(name)).unwrap()))
+    .collect();
+    langualinker_content::deck_set::pack(&files).unwrap()
+}
+
+#[test]
+fn deck_archive_imports_word_deck_before_its_sentences() {
+    let harness = Harness::new();
+    let content = harness.service(Arc::new(DirSource::new(content_dir())));
+    let preview = content
+        .preview_package("de_a1.7z", &german_archive())
+        .unwrap();
+    let guids: Vec<&str> = preview
+        .decks
+        .iter()
+        .map(|deck| deck.manifest.deck_guid.as_str())
+        .collect();
+    assert_eq!(guids, ["bundled-de-words-a1", "bundled-de-sentences-a1"]);
+    assert_eq!(preview.manifest.deck_guid, "bundled-de-words-a1");
+    assert_eq!(
+        preview.notes,
+        preview.decks.iter().map(|deck| deck.notes).sum::<u32>()
+    );
+    assert_eq!(preview.new_notes, preview.notes);
+    assert_eq!(
+        harness.count("SELECT COUNT(*) FROM notes"),
+        0,
+        "a preview writes nothing"
+    );
+
+    let job = harness.wait(
+        &content
+            .commit_package("op-set".into(), &preview.token)
+            .unwrap(),
+    );
+    let outcome = result(&job);
+    assert_eq!(outcome["created"], preview.notes);
+    assert_eq!(
+        harness.count("SELECT COUNT(*) FROM decks WHERE bundled = 1"),
+        2,
+        "bundled manifests keep their kind"
+    );
+    assert_eq!(
+        harness.count("SELECT COUNT(*) FROM cards"),
+        i64::from(preview.cards)
+    );
+    assert!(harness.count("SELECT COUNT(*) FROM sentence_word_links") > 50);
+    assert_eq!(
+        harness.count("SELECT COUNT(*) FROM sentence_word_links WHERE resolution <> 1"),
+        0,
+        "every link resolves into the word deck of the same archive"
+    );
+
+    // Importing the same archive again changes nothing.
+    let again = content
+        .preview_package("de_a1.7z", &german_archive())
+        .unwrap();
+    assert_eq!((again.new_notes, again.existing_notes), (0, preview.notes));
+    let outcome = result(
+        &harness.wait(
+            &content
+                .commit_package("op-set-2".into(), &again.token)
+                .unwrap(),
+        ),
+    );
+    assert_eq!(
+        (outcome["created"].as_u64(), outcome["updated"].as_u64()),
+        (Some(0), Some(0))
+    );
+}
+
+#[test]
+fn deck_archive_refuses_encrypted_and_inconsistent_archives() {
+    let harness = Harness::new();
+    let content = harness.service(Arc::new(DirSource::new(content_dir())));
+    let encrypted =
+        std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/decks/decks.7z"))
+            .unwrap();
+    assert!(matches!(
+        content.preview_package("decks.7z", &encrypted).unwrap_err(),
+        langualinker_application::AppError::UnsupportedFormat {
+            format: "encrypted7z"
+        }
+    ));
+    // A sentence deck without its word deck cannot resolve its links.
+    let dir = content_dir();
+    let files: std::collections::BTreeMap<String, Vec<u8>> =
+        ["de_sentences_a1.json", "de_sentences_a1.ndjson"]
+            .iter()
+            .map(|name| ((*name).to_owned(), std::fs::read(dir.join(name)).unwrap()))
+            .collect();
+    let lonely = langualinker_content::deck_set::pack(&files).unwrap();
+    let error = content.preview_package("de.7z", &lonely).unwrap_err();
+    assert!(
+        matches!(&error, langualinker_application::AppError::Validation(v) if v.field == "content"),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn exported_deck_archive_imports_into_another_collection() {
+    let source = Harness::new();
+    let content = source.service(Arc::new(DirSource::new(content_dir())));
+    let preview = content
+        .preview_package("de_a1.7z", &german_archive())
+        .unwrap();
+    result(
+        &source.wait(
+            &content
+                .commit_package("op-set".into(), &preview.token)
+                .unwrap(),
+        ),
+    );
+    let sentences: i64 =
+        source.count("SELECT id FROM decks WHERE guid = 'bundled-de-sentences-a1'");
+    let stamp = langualinker_application::deck_export::ExportStamp {
+        tool: "LanguaLinker test".into(),
+        date: "2026-12-01".into(),
+        file_name: "Niemiecki.7z".into(),
+    };
+    let archive = source
+        .db
+        .read(move |tx| {
+            langualinker_application::deck_export::export_deck_archive(
+                tx,
+                langualinker_domain::DeckId(sentences),
+                &stamp,
+            )
+        })
+        .unwrap();
+    // The sentence deck brings the word deck its links need; the layout matches the import.
+    let set = langualinker_content::DeckSet::parse(&archive.bytes)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        set.names(),
+        [
+            "MANIFEST",
+            "de_sentences_a1.json",
+            "de_sentences_a1.ndjson",
+            "de_words_a1.json",
+            "de_words_a1.ndjson"
+        ]
+    );
+    assert_eq!(archive.cards, preview.cards);
+
+    let target = Harness::new();
+    let content = target.service(Arc::new(DirSource::new(content_dir())));
+    let imported = content
+        .preview_package("Niemiecki.7z", &archive.bytes)
+        .unwrap();
+    assert_eq!(imported.notes, preview.notes);
+    result(
+        &target.wait(
+            &content
+                .commit_package("op-in".into(), &imported.token)
+                .unwrap(),
+        ),
+    );
+    for sql in [
+        "SELECT COUNT(*) FROM notes",
+        "SELECT COUNT(*) FROM cards",
+        "SELECT COUNT(*) FROM associations",
+        "SELECT COUNT(*) FROM grammar_tips",
+        "SELECT COUNT(*) FROM sentence_word_links WHERE resolution = 1",
+        "SELECT COUNT(*) FROM deck_sections",
+    ] {
+        assert_eq!(target.count(sql), source.count(sql), "{sql}");
+    }
+    assert_eq!(
+        target.count("SELECT COUNT(*) FROM decks WHERE bundled = 0"),
+        2,
+        "an exported deck comes back as the learner's own deck"
+    );
+}

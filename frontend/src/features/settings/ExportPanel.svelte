@@ -84,8 +84,10 @@
         {i18n.t('transfer.export.formulaGuard')}
       </label>
       <p id="{ids}-guard" class="muted hint">{i18n.t('transfer.export.formulaGuardHint')}</p>
-    {:else}
+    {:else if format === 'apkg'}
       <p class="muted hint">{i18n.t('transfer.export.apkgHint')}</p>
+    {:else}
+      <p class="muted hint">{i18n.t('transfer.export.deckHint')}</p>
     {/if}
     <button type="button" class="btn" disabled={!selected || job.active} aria-busy={job.active} onclick={exportDeck}><Icon name="copy" />{i18n.t('transfer.export.action')}</button>
     {#if job.job && job.job.status !== 'succeeded'}

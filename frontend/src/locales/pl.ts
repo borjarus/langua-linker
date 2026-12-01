@@ -1427,8 +1427,8 @@ export const pl: LocaleResource = {
       step3: 'Przenieś plik na to urządzenie i wybierz go tutaj.',
     },
     deck: {
-      title: 'Import talii z Anki',
-      body: 'Talię z Anki przekonwertuj na komputerze narzędziem apkg-convert i zaimportuj tutaj powstały plik .ndjson. Terminy powtórek, stan kart i historia powtórek przechodzą razem z talią.',
+      title: 'Import talii',
+      body: 'Zaimportuj archiwum talii (.7z, także talię wyeksportowaną z LanguaLinker) albo talię z Anki przekonwertowaną na komputerze narzędziem apkg-convert (.ndjson). Terminy powtórek, stan kart i historia powtórek talii z Anki przechodzą razem z nią.',
       pick: 'Wybierz paczkę talii',
       pickOther: 'Wybierz inną paczkę',
       level: 'poziom {{level}}',
@@ -1448,6 +1448,8 @@ export const pl: LocaleResource = {
         suspended: 'Zawieszone lub odłożone',
         reviews: 'Powtórki w historii',
       },
+      decksTitle: 'Talie w tym pliku',
+      deckLine: '{{kind}} · notatki: {{notes, number}} · karty: {{cards, number}}',
       existing: 'Ta talia jest już w aplikacji. Notatki, które już są ({{known, number}}), zachowują postęp z tej aplikacji; dojdą tylko nowe ({{added, number}}).',
       warnings_one: '{{count, number}} uwaga do treści',
       warnings_few: '{{count, number}} uwagi do treści',
@@ -1469,7 +1471,11 @@ export const pl: LocaleResource = {
       },
       unsupported: {
         title: 'To nie jest paczka talii',
-        body: 'Wybierz plik .ndjson utworzony przez apkg-convert. Pliki CSV importujesz w sekcji poniżej.',
+        body: 'Wybierz archiwum talii (.7z) albo plik .ndjson utworzony przez apkg-convert. Pliki CSV importujesz w sekcji poniżej.',
+      },
+      encrypted: {
+        title: 'To archiwum jest zabezpieczone hasłem',
+        body: 'Archiwa talii nie są szyfrowane. Wybierz archiwum wyeksportowane z LanguaLinker albo takie, które ma plik MANIFEST i pliki talii.',
       },
     },
     unsupported: {
@@ -1478,7 +1484,7 @@ export const pl: LocaleResource = {
     },
     export: {
       title: 'Eksport talii',
-      body: 'Zapisuje jedną talię z podtaliami jako plik CSV do arkusza kalkulacyjnego albo jako paczkę Anki (.apkg) z terminami i historią powtórek.',
+      body: 'Zapisuje jedną talię z podtaliami jako plik CSV do arkusza kalkulacyjnego, jako paczkę Anki (.apkg) z terminami i historią powtórek albo jako archiwum talii (.7z), które ta aplikacja importuje.',
       notBackup: 'Eksport to nie kopia zapasowa — nie zawiera historii ani ustawień. Pełną kopię zrobisz w sekcji',
       deck: 'Talia',
       scheduling: 'Dołącz terminy i liczbę powtórek',
@@ -1486,7 +1492,9 @@ export const pl: LocaleResource = {
       formats: {
         csv: 'CSV — tekst do arkusza kalkulacyjnego',
         apkg: 'Paczka Anki (.apkg) — z postępem i historią',
+        deck: 'Archiwum talii (.7z) — treść dla LanguaLinker',
       },
+      deckHint: 'Notatki, skojarzenia, wskazówki gramatyczne, powiązania słów i rozdziały, w układzie, który czyta import talii. Talia zdań zabiera talie słów, do których prowadzą jej powiązania. Postęp zostaje w aplikacji; pełną kopię daje kopia zapasowa.',
       apkgHint: 'Otwórz ją w Anki przez Plik → Importuj. Anki nie ma miejsca na skojarzenia, wskazówki gramatyczne ani powiązania słów; lista po eksporcie pokazuje, czego zabrakło.',
       formulaGuard: 'Chroń przed formułami arkusza',
       formulaGuardHint: 'Dodaje apostrof przed tekstem zaczynającym się od =, +, - lub @, żeby arkusz go nie wykonał. Bez tej opcji plik zawiera dokładny tekst.',
@@ -1507,6 +1515,9 @@ export const pl: LocaleResource = {
           tagWhitespace: 'Tagi ze spacjami (zapisane z _)',
           reverseScheduling: 'Postęp kart odwrotnych',
           flags: 'Flagi',
+          progress: 'Karty z postępem (archiwum zawiera tylko treść)',
+          duplicateNotes: 'Notatki powtarzające wcześniejszy przód i tył',
+          noteTypes: 'Notatki zapisane z głównym typem notatki talii',
         },
       },
       action: 'Eksportuj talię',

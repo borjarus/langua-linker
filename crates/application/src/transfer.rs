@@ -1033,13 +1033,18 @@ fn schedule_card(
 pub enum ExportFormat {
     Csv,
     Apkg,
+    /// Deck archive (`.7z`), the layout the Transfer screen imports.
+    Deck,
 }
 
 impl ExportFormat {
+    pub const ALL: [Self; 3] = [Self::Csv, Self::Apkg, Self::Deck];
+
     pub fn extension(self) -> &'static str {
         match self {
             Self::Csv => "csv",
             Self::Apkg => "apkg",
+            Self::Deck => "7z",
         }
     }
 }

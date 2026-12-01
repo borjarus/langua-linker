@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
-use std::io::{self, BufRead, Cursor};
+use std::io::{self, BufRead, Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -28,8 +28,27 @@ fn invalid(message: impl Into<String>) -> io::Error {
 
 /// Decrypts and unpacks every file of an archive into memory.
 pub fn unpack(archive: &[u8], password: &str) -> io::Result<BTreeMap<String, Vec<u8>>> {
-    let mut reader = ArchiveReader::new(Cursor::new(archive), Password::from(password))
+    unpack_limited(archive, Password::from(password), u64::MAX)
+}
+
+/// Unpacks every file of an archive into memory; refuses archives whose files add up to more
+/// than `max_total` bytes (checked against the declared sizes before anything is read).
+pub(crate) fn unpack_limited(
+    archive: &[u8],
+    password: Password,
+    max_total: u64,
+) -> io::Result<BTreeMap<String, Vec<u8>>> {
+    let mut reader = ArchiveReader::new(Cursor::new(archive), password)
         .map_err(|error| invalid(format!("content archive: {error}")))?;
+    let declared: u64 = reader
+        .archive()
+        .files
+        .iter()
+        .map(|entry| entry.size())
+        .fold(0u64, u64::saturating_add);
+    if declared > max_total {
+        return Err(invalid("content archive: unpacked size exceeds the limit"));
+    }
     let mut files = BTreeMap::new();
     reader
         .for_each_entries(|entry, data| {
@@ -37,11 +56,16 @@ pub fn unpack(archive: &[u8], password: &str) -> io::Result<BTreeMap<String, Vec
                 return Ok(true);
             }
             let mut bytes = Vec::with_capacity(usize::try_from(entry.size()).unwrap_or(0));
-            data.read_to_end(&mut bytes)?;
+            (&mut *data)
+                .take(max_total.saturating_add(1))
+                .read_to_end(&mut bytes)?;
             files.insert(entry.name().to_owned(), bytes);
             Ok(true)
         })
         .map_err(|error| invalid(format!("content archive: {error}")))?;
+    if files.values().map(|bytes| bytes.len() as u64).sum::<u64>() > max_total {
+        return Err(invalid("content archive: unpacked size exceeds the limit"));
+    }
     if let Some(name) = files.keys().find(|name| !is_plain_file_name(name)) {
         return Err(invalid(format!(
             "content archive: not a plain file name: {name}"
@@ -201,8 +225,6 @@ impl ContentSource for ArchiveSource {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Read;
-
     use super::*;
 
     fn sample() -> BTreeMap<String, Vec<u8>> {

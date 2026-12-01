@@ -5,7 +5,8 @@
 //! - **Commit** (`commitImport`, job `import`): refused as `PREVIEW_STALE` when the token is not
 //!   the last preview's or the collection changed since. The job plans again inside one write
 //!   transaction and applies the plan there; a cancel or an error rolls everything back.
-//! - **Export** (`exportDeck`, job `export`): one read snapshot, then the CSV or `.apkg` is
+//! - **Export** (`exportDeck`, job `export`): one read snapshot, then the CSV, `.apkg` or deck
+//!   archive (`.7z`, [`langualinker_application::deck_export`]) is
 //!   written to a hidden temporary file and renamed into `exports/<jobId>.<ext>`, so a kill
 //!   leaves no half file. `shareFile` copies it out through the save dialog. The newest
 //!   [`EXPORTS_KEPT`] exports are kept.
@@ -15,6 +16,7 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use langualinker_application::deck_export::{self, ExportStamp};
 use langualinker_application::jobs::{JobId, JobKind, JobRecord, JobService, JobStatus, NewJob};
 use langualinker_application::ports::{Clock, CollectionScope, EventSink, Rng};
 use langualinker_application::repositories::UnitOfWork;
@@ -252,6 +254,15 @@ impl TransferService {
                 total: Some(2),
             },
             Box::new(move |context| {
+                if request.format == ExportFormat::Deck {
+                    let id = context.id().clone();
+                    let outcome = service.write_deck_archive(&id, &request)?;
+                    context.progress(1, 2)?;
+                    context.begin_commit()?;
+                    service.prune(&id);
+                    context.progress(2, 2)?;
+                    return Ok(Some((service.encode.export)(&outcome)));
+                }
                 let with_reviews = request.format == ExportFormat::Apkg;
                 let snapshot = service
                     .db
@@ -265,6 +276,46 @@ impl TransferService {
                 Ok(Some((service.encode.export)(&outcome)))
             }),
         )
+    }
+
+    /// A deck archive: read and checked in one snapshot, then written like the other formats.
+    fn write_deck_archive(&self, id: &JobId, request: &ExportRequest) -> AppResult<ExportOutcome> {
+        let deck_id = request.deck_id;
+        let name = self.db.read(move |tx| {
+            Ok(tx
+                .deck(deck_id)?
+                .map_or_else(|| "deck".to_owned(), |deck| deck.name))
+        })?;
+        let extension = request.format.extension();
+        let stamp = ExportStamp {
+            tool: "LanguaLinker".into(),
+            date: transfer::iso(self.clock.now())[..10].to_owned(),
+            file_name: safe_file_name(&name, extension),
+        };
+        let archive = {
+            let stamp = stamp.clone();
+            self.db
+                .read(move |tx| deck_export::export_deck_archive(tx, deck_id, &stamp))?
+        };
+        fs::create_dir_all(&self.exports).map_err(|error| io_error(&error, "exports"))?;
+        let temp = self.exports.join(format!(".{id}.{extension}"));
+        let target = self.exports.join(format!("{id}.{extension}"));
+        let written = File::create(&temp).and_then(|mut file| {
+            file.write_all(&archive.bytes)?;
+            file.sync_all()
+        });
+        if let Err(error) = written {
+            let _ = fs::remove_file(&temp);
+            return Err(io_error(&error, "exports"));
+        }
+        fs::rename(&temp, &target).map_err(|error| io_error(&error, "exports"))?;
+        tracing::info!(job_id = %id, format = extension, cards = archive.cards, "deck exported");
+        Ok(ExportOutcome {
+            file_name: stamp.file_name,
+            format: request.format,
+            card_count: archive.cards,
+            losses: archive.losses,
+        })
     }
 
     fn write_export(
@@ -293,6 +344,9 @@ impl TransferService {
                         .and_then(|()| out.get_ref().sync_all())
                         .map_err(|error| io_error(&error, "exports"))?;
                     Ok((rows, losses))
+                }
+                ExportFormat::Deck => {
+                    unreachable!("deck archives are written by write_deck_archive")
                 }
                 ExportFormat::Apkg => {
                     let origin = snapshot
@@ -386,7 +440,7 @@ impl TransferService {
             .and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok())
             .and_then(|value| value["fileName"].as_str().map(str::to_owned))
             .ok_or(AppError::NotFound { entity: "export" })?;
-        [ExportFormat::Csv, ExportFormat::Apkg]
+        ExportFormat::ALL
             .iter()
             .map(|format| {
                 self.exports

@@ -506,6 +506,29 @@ pub struct DeckImportPreviewDto {
     pub existing_deck_id: Option<String>,
     pub warnings: Vec<DeckImportWarningDto>,
     pub preview_token: String,
+    /// Since 1.12: every deck of the file in import order — one for a package, several for a
+    /// deck archive (`.7z`), whose first deck the fields above describe and whose counts they
+    /// sum. A 1.11 payload without it deserializes as `[]`.
+    #[serde(default)]
+    pub decks: Vec<DeckImportDeckDto>,
+}
+
+/// One deck of a deck import (contract 1.12).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeckImportDeckDto {
+    pub deck_guid: String,
+    pub name: String,
+    pub target_language: TargetLanguage,
+    pub content_kind: DeckContentKind,
+    pub note_type: NoteTypeKind,
+    /// CEFR level; empty for a learner's own deck.
+    pub level: String,
+    pub notes: u32,
+    pub cards: u32,
+    pub new_notes: u32,
+    pub existing_notes: u32,
+    pub existing_deck_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -625,6 +648,9 @@ pub enum ExportFormat {
     Csv,
     /// Anki package (legacy schema 11), since 1.3.
     Apkg,
+    /// Deck archive (`.7z`: MANIFEST, deck manifests and notes), the layout `previewDeckImport`
+    /// reads; content only, no progress. Since 1.12.
+    Deck,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1889,6 +1915,7 @@ pub fn typescript() -> String {
         DeckImportWarningDto::decl(&cfg),
         PreviewDeckImportInput::decl(&cfg),
         DeckImportPreviewDto::decl(&cfg),
+        DeckImportDeckDto::decl(&cfg),
         CommitDeckImportInput::decl(&cfg),
         CsvDelimiter::decl(&cfg),
         CsvEncoding::decl(&cfg),

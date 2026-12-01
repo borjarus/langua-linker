@@ -11,9 +11,9 @@ use langualinker_content::format::ContentKind;
 use langualinker_contracts::dto::{
     AttributionDto, AttributionScope, BundledDeckDto, ContentState, ContentWarningCode,
     ContentWarningDto, DashboardDto, DeckCapabilitiesDto, DeckContentKind, DeckCountsDto,
-    DeckImportOriginDto, DeckImportPreviewDto, DeckImportWarningDto, DeckSummaryDto, DeckType,
-    JobResultDto, NativeLanguage, NoteTypeKind, OnboardingStateDto, OnboardingStep,
-    ResumableSessionDto, ResumableStatus, TargetLanguage,
+    DeckImportDeckDto, DeckImportOriginDto, DeckImportPreviewDto, DeckImportWarningDto,
+    DeckSummaryDto, DeckType, JobResultDto, NativeLanguage, NoteTypeKind, OnboardingStateDto,
+    OnboardingStep, ResumableSessionDto, ResumableStatus, TargetLanguage,
 };
 use langualinker_domain::deck;
 use langualinker_domain::note;
@@ -217,6 +217,28 @@ pub(crate) fn note_type(kind: note::NoteTypeKind) -> NoteTypeKind {
 
 /// The checked package as the Transfer screen shows it.
 pub fn deck_import_preview_dto(preview: PackagePreview) -> DeckImportPreviewDto {
+    let decks = preview
+        .decks
+        .into_iter()
+        .map(|deck| DeckImportDeckDto {
+            target_language: parse_target_language(&deck.manifest.target_language)
+                .map_or(TargetLanguage::De, target_language),
+            content_kind: match deck.manifest.content_kind {
+                ContentKind::Words => DeckContentKind::Words,
+                ContentKind::Sentences => DeckContentKind::Sentences,
+            },
+            note_type: parse_note_type(&deck.manifest.note_type)
+                .map_or(NoteTypeKind::Basic, note_type),
+            deck_guid: deck.manifest.deck_guid,
+            name: deck.manifest.name,
+            level: deck.manifest.level,
+            notes: deck.notes,
+            cards: deck.cards,
+            new_notes: deck.new_notes,
+            existing_notes: deck.existing_notes,
+            existing_deck_id: deck.existing_deck.map(|id| id.to_string()),
+        })
+        .collect();
     let manifest = preview.manifest;
     DeckImportPreviewDto {
         file_name: preview.file_name,
@@ -257,6 +279,7 @@ pub fn deck_import_preview_dto(preview: PackagePreview) -> DeckImportPreviewDto 
             })
             .collect(),
         preview_token: preview.token,
+        decks,
     }
 }
 

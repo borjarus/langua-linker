@@ -1311,8 +1311,8 @@ export const en = {
       step3: 'Transfer the file to this device and choose it here.',
     },
     deck: {
-      title: 'Import a deck from Anki',
-      body: 'Convert the Anki deck on a computer with the apkg-convert tool and import the resulting .ndjson file here. Due dates, card states and the review history come along with the deck.',
+      title: 'Import a deck',
+      body: 'Import a deck archive (.7z, also an exported LanguaLinker deck) or an Anki deck converted on a computer with the apkg-convert tool (.ndjson). Due dates, card states and the review history of a converted Anki deck come along with it.',
       pick: 'Choose a deck package',
       pickOther: 'Choose another package',
       level: 'level {{level}}',
@@ -1332,6 +1332,8 @@ export const en = {
         suspended: 'Suspended or buried',
         reviews: 'Reviews in the history',
       },
+      decksTitle: 'Decks in this file',
+      deckLine: '{{kind}} · {{notes, number}} notes · {{cards, number}} cards',
       existing: 'This deck is already in the app. Notes already there ({{known, number}}) keep the progress made in this app; only new ones ({{added, number}}) are added.',
       warnings_one: '{{count, number}} content note',
       warnings_other: '{{count, number}} content notes',
@@ -1351,7 +1353,11 @@ export const en = {
       },
       unsupported: {
         title: 'This is not a deck package',
-        body: 'Choose an .ndjson file created by apkg-convert. CSV files are imported in the section below.',
+        body: 'Choose a deck archive (.7z) or an .ndjson file created by apkg-convert. CSV files are imported in the section below.',
+      },
+      encrypted: {
+        title: 'This archive is password-protected',
+        body: 'Deck archives are not encrypted. Choose an archive exported from LanguaLinker or one with a MANIFEST and the deck files.',
       },
     },
     unsupported: {
@@ -1360,7 +1366,7 @@ export const en = {
     },
     export: {
       title: 'Export a deck',
-      body: 'Saves one deck with its subdecks as a CSV file for a spreadsheet, or as an Anki package (.apkg) with scheduling and review history.',
+      body: 'Saves one deck with its subdecks as a CSV file for a spreadsheet, as an Anki package (.apkg) with scheduling and review history, or as a deck archive (.7z) that this app imports.',
       notBackup: 'An export is not a backup — it leaves out history and settings. For a full copy use',
       deck: 'Deck',
       scheduling: 'Include due dates and review counts',
@@ -1368,7 +1374,9 @@ export const en = {
       formats: {
         csv: 'CSV — text for a spreadsheet',
         apkg: 'Anki package (.apkg) — with progress and history',
+        deck: 'Deck archive (.7z) — content for LanguaLinker',
       },
+      deckHint: 'Notes, associations, grammar tips, word links and chapters, in the layout the deck import reads. A sentence deck brings the word decks its links point to. Progress stays in the app; for a full copy make a backup.',
       apkgHint: 'Open it in Anki with File → Import. Anki has no place for associations, grammar tips or word links; the list after the export shows what was left out.',
       formulaGuard: 'Protect against spreadsheet formulas',
       formulaGuardHint: 'Adds an apostrophe before text starting with =, +, - or @ so a spreadsheet does not run it. Without it the file holds the exact text.',
@@ -1389,6 +1397,9 @@ export const en = {
           tagWhitespace: 'Tags with spaces (written with _)',
           reverseScheduling: 'Progress of reverse cards',
           flags: 'Flags',
+          progress: 'Cards with progress (the archive holds content only)',
+          duplicateNotes: 'Notes repeating an earlier front and back',
+          noteTypes: 'Notes saved with the deck’s main note type',
         },
       },
       action: 'Export deck',

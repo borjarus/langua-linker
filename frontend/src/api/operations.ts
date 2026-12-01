@@ -107,7 +107,7 @@ export const OPERATIONS = {
   commitImport: op({ kind: 'job', command: 'commit_import', errors: ['PREVIEW_STALE', 'STORAGE_FULL', 'CANCELLED'], emits: ['job_progress', 'collection_changed'], permission: 'file', screens: ['transfer'], backendPhase: 14 }),
   previewDeckImport: op({ kind: 'query', command: 'preview_deck_import', errors: ['UNSUPPORTED_FORMAT', 'VALIDATION_FAILED', 'NOT_FOUND', 'DELETED'], emits: [], permission: 'file', screens: ['transfer'], backendPhase: 8 }),
   commitDeckImport: op({ kind: 'job', command: 'commit_deck_import', errors: ['PREVIEW_STALE', 'STORAGE_FULL', 'VALIDATION_FAILED', 'DB_BUSY'], emits: ['job_progress', 'collection_changed'], permission: 'file', screens: ['transfer'], backendPhase: 8 }),
-  exportDeck: op({ kind: 'job', command: 'export_deck', errors: ['NOT_FOUND', 'STORAGE_FULL', 'CANCELLED'], emits: ['job_progress'], permission: 'file', screens: ['transfer'], backendPhase: 14 }),
+  exportDeck: op({ kind: 'job', command: 'export_deck', errors: ['NOT_FOUND', 'STORAGE_FULL', 'CANCELLED', 'VALIDATION_FAILED'], emits: ['job_progress'], permission: 'file', screens: ['transfer'], backendPhase: 14 }),
   shareFile: op({ kind: 'mutation', command: 'share_file', errors: ['NOT_FOUND', 'PERMISSION_DENIED'], emits: [], permission: 'file', screens: ['transfer', 'backup'], backendPhase: 15 }),
   listBackups: op({ kind: 'query', command: 'list_backups', errors: ['PERMISSION_DENIED'], emits: [], permission: 'none', screens: ['backup', 'privacy'], backendPhase: 12 }),
   deleteBackup: op({ kind: 'mutation', command: 'delete_backup', errors: ['NOT_FOUND', 'PERMISSION_DENIED'], emits: ['collection_changed'], permission: 'file', screens: ['backup'], backendPhase: 12 }),

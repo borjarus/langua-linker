@@ -128,6 +128,14 @@ impl Package {
                 "a package declares source \"import\"",
             );
         }
+        if !self.manifest.depends_on.is_empty() {
+            result.issues.error(
+                "package.dependency",
+                &file,
+                Some(1),
+                "an import package stands alone and depends on no deck",
+            );
+        }
         check_manifest(&self.manifest, &file, &[], Mode::Dev, &mut result.issues);
         let mut seen = HashSet::new();
         let none = HashSet::new();

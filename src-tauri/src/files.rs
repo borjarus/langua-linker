@@ -138,7 +138,7 @@ pub fn pick_import_file<R: Runtime>(
     if cfg!(not(any(target_os = "android", target_os = "ios"))) {
         dialog = dialog.add_filter(
             "LanguaLinker deck package",
-            &["ndjson", "json", "apkg", "csv", "txt"],
+            &["ndjson", "json", "7z", "apkg", "csv", "txt"],
         );
     }
     let Some(path) = dialog.blocking_pick_file() else {

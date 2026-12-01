@@ -47,6 +47,7 @@ import type {
   TargetLanguage,
   CommitDeckImportInput,
   DeckContentKind,
+  DeckImportDeckDto,
   DeckImportOriginDto,
   DeckImportPreviewDto,
   DeckImportWarningDto,
@@ -242,6 +243,7 @@ export type {
   TargetLanguage,
   CommitDeckImportInput,
   DeckContentKind,
+  DeckImportDeckDto,
   DeckImportOriginDto,
   DeckImportPreviewDto,
   DeckImportWarningDto,
@@ -392,7 +394,7 @@ export type {
   ExportLossDto,
 }
 
-export const API_VERSION = '1.11'
+export const API_VERSION = '1.12'
 
 /** Equal sets of members: guards runtime lists against the Rust enums. */
 type SameMembers<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
@@ -525,5 +527,5 @@ export const CSV_COLUMN_TARGETS = ['front', 'back', 'tags', 'guid', 'deck', 'not
 export type CsvColumnTarget = (typeof CSV_COLUMN_TARGETS)[number]
 const csvColumnTargetsMatchRust: SameMembers<CsvColumnTarget, GeneratedCsvColumnTarget> = true
 void csvColumnTargetsMatchRust
-export const EXPORT_FORMATS = ['csv', 'apkg'] as const satisfies readonly ExportFormat[]
+export const EXPORT_FORMATS = ['csv', 'apkg', 'deck'] as const satisfies readonly ExportFormat[]
 

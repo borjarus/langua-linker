@@ -2523,6 +2523,21 @@ export class MockAppApi implements AppApi {
         existingDeckId: existingDeck?.id ?? null,
         warnings: [{ code: 'front.homograph', line: 4 }],
         previewToken: token,
+        decks: [
+          {
+            deckGuid: DEMO_DECK_PACKAGE.deckGuid,
+            name: DEMO_DECK_PACKAGE.name,
+            targetLanguage: 'de',
+            contentKind: 'words',
+            noteType: 'Basic',
+            level: 'A1',
+            notes: DEMO_DECK_PACKAGE.notes.length,
+            cards: DEMO_DECK_PACKAGE.notes.length,
+            newNotes: DEMO_DECK_PACKAGE.notes.length - existingNotes,
+            existingNotes,
+            existingDeckId: existingDeck?.id ?? null,
+          },
+        ],
       }
     })
   }
@@ -2570,9 +2585,16 @@ export class MockAppApi implements AppApi {
       const cards = this.#liveCards().filter((card) => ids.has(card.deckId))
       const slug = deck.name.normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/gu, 'l').replace(/Ł/gu, 'L').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/gu, '').toLowerCase()
       const reviewed = cards.filter((card) => card.reps > 0).length
-      const losses = (input.format === 'apkg' ? [{ code: 'reviewSnapshots', count: cards.reduce((sum, card) => sum + card.reps, 0) }] : [{ code: 'reviewHistory', count: reviewed }]).filter((loss) => loss.count > 0)
-      const cardCount = input.format === 'apkg' ? cards.length : new Set(cards.map((card) => card.noteId)).size
-      return this.#startJob('export', 4, () => ({ result: { type: 'export', fileName: `${slug || 'deck'}.${input.format}`, cardCount, format: input.format, losses } }))
+      const losses = (
+        input.format === 'apkg'
+          ? [{ code: 'reviewSnapshots', count: cards.reduce((sum, card) => sum + card.reps, 0) }]
+          : input.format === 'deck'
+            ? [{ code: 'progress', count: cards.filter((card) => card.state !== 'New').length }]
+            : [{ code: 'reviewHistory', count: reviewed }]
+      ).filter((loss) => loss.count > 0)
+      const cardCount = input.format === 'csv' ? new Set(cards.map((card) => card.noteId)).size : cards.length
+      const extension = input.format === 'deck' ? '7z' : input.format
+      return this.#startJob('export', 4, () => ({ result: { type: 'export', fileName: `${slug || 'deck'}.${extension}`, cardCount, format: input.format, losses } }))
     })
   }
 

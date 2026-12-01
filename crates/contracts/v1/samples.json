@@ -1,12 +1,12 @@
 {
-  "apiVersion": "1.11",
+  "apiVersion": "1.12",
   "calls": [
     {
       "operation": "getAppInfo",
       "command": "get_app_info",
       "args": [],
       "output": {
-        "apiVersion": "1.11",
+        "apiVersion": "1.12",
         "appName": "LanguaLinker",
         "appVersion": "0.1.0",
         "mode": "demo"
@@ -55,7 +55,7 @@
       "args": [],
       "output": {
         "appVersion": "0.1.0",
-        "apiVersion": "1.11",
+        "apiVersion": "1.12",
         "schemaVersion": null,
         "fsrsVersion": "FSRS-6",
         "contentVersion": "2026.02-demo",
@@ -4423,7 +4423,22 @@
             "line": 4
           }
         ],
-        "previewToken": "deck-preview-36-90044"
+        "previewToken": "deck-preview-36-90044",
+        "decks": [
+          {
+            "deckGuid": "anki-deck-demo-moje-slowka",
+            "name": "Niemiecki — moje słówka z Anki",
+            "targetLanguage": "de",
+            "contentKind": "words",
+            "noteType": "Basic",
+            "level": "A1",
+            "notes": 3,
+            "cards": 3,
+            "newNotes": 3,
+            "existingNotes": 0,
+            "existingDeckId": null
+          }
+        ]
       }
     },
     {

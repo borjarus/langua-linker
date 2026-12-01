@@ -202,7 +202,19 @@ existingNotes: number,
 /**
  * The deck this package updates, when it was imported before.
  */
-existingDeckId: string | null, warnings: Array<DeckImportWarningDto>, previewToken: string, };
+existingDeckId: string | null, warnings: Array<DeckImportWarningDto>, previewToken: string, 
+/**
+ * Since 1.12: every deck of the file in import order — one for a package, several for a
+ * deck archive (`.7z`), whose first deck the fields above describe and whose counts they
+ * sum. A 1.11 payload without it deserializes as `[]`.
+ */
+decks: Array<DeckImportDeckDto>, };
+
+export type DeckImportDeckDto = { deckGuid: string, name: string, targetLanguage: TargetLanguage, contentKind: DeckContentKind, noteType: NoteTypeKind, 
+/**
+ * CEFR level; empty for a learner's own deck.
+ */
+level: string, notes: number, cards: number, newNotes: number, existingNotes: number, existingDeckId: string | null, };
 
 export type CommitDeckImportInput = { operationId: string, previewToken: string, };
 
@@ -244,7 +256,7 @@ newDecks: Array<string>, previewToken: string, };
 
 export type CommitImportInput = { operationId: string, previewToken: string, };
 
-export type ExportFormat = "csv" | "apkg";
+export type ExportFormat = "csv" | "apkg" | "deck";
 
 export type ExportDeckInput = { operationId: string, deckId: string, format: ExportFormat, 
 /**

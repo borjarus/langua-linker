@@ -41,6 +41,12 @@ pub enum Loss {
     ReverseScheduling,
     /// Card flags (CSV has none).
     Flags,
+    /// Cards with learning progress (a deck archive carries content only).
+    Progress,
+    /// Notes with the same front and back as an earlier note (the importer refuses them).
+    DuplicateNotes,
+    /// Notes written with the deck's main note type instead of their own.
+    NoteTypes,
 }
 
 impl Loss {
@@ -60,6 +66,9 @@ impl Loss {
             Self::TagWhitespace => "tagWhitespace",
             Self::ReverseScheduling => "reverseScheduling",
             Self::Flags => "flags",
+            Self::Progress => "progress",
+            Self::DuplicateNotes => "duplicateNotes",
+            Self::NoteTypes => "noteTypes",
         }
     }
 }

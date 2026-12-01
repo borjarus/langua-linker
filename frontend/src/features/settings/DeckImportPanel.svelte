@@ -106,7 +106,10 @@
 
     {#if unsupported !== null}
       <div class="instructions" role="alert">
-        {#if unsupported === 'apkg'}
+        {#if unsupported === 'encrypted7z'}
+          <h3>{i18n.t('transfer.deck.encrypted.title')}</h3>
+          <p>{i18n.t('transfer.deck.encrypted.body')}</p>
+        {:else if unsupported === 'apkg'}
           <h3>{i18n.t('transfer.deck.apkg.title')}</h3>
           <p>{i18n.t('transfer.deck.apkg.body')}</p>
           <code class="command">{i18n.t('transfer.deck.apkg.command')}</code>
@@ -124,15 +127,33 @@
       {@const data = preview}
       <div class="stack" aria-busy={previewing}>
         <section class="stack" aria-labelledby="{ids}-deck">
-          <h3 id="{ids}-deck">{data.name}</h3>
-          <p class="muted">
-            {i18n.t(`transfer.deck.languages.${data.targetLanguage}`)} · {i18n.t(`transfer.deck.kinds.${data.contentKind}`)} ·
-            {i18n.t(`transfer.deck.noteTypes.${data.noteType}`)} · {i18n.t('transfer.deck.level', { level: data.level })}
-          </p>
+          {#if data.decks.length > 1}
+            <h3 id="{ids}-deck">{data.fileName}</h3>
+            <p class="muted">{i18n.t(`transfer.deck.languages.${data.targetLanguage}`)}{data.level ? ` · ${i18n.t('transfer.deck.level', { level: data.level })}` : ''}</p>
+          {:else}
+            <h3 id="{ids}-deck">{data.name}</h3>
+            <p class="muted">
+              {i18n.t(`transfer.deck.languages.${data.targetLanguage}`)} · {i18n.t(`transfer.deck.kinds.${data.contentKind}`)} ·
+              {i18n.t(`transfer.deck.noteTypes.${data.noteType}`)}{data.level ? ` · ${i18n.t('transfer.deck.level', { level: data.level })}` : ''}
+            </p>
+          {/if}
           {#if data.origin}
             <p class="muted small">{i18n.t('transfer.deck.origin', { file: data.origin.fileName, date: data.origin.convertedOn })}</p>
           {/if}
         </section>
+        {#if data.decks.length > 1}
+          <section class="stack" aria-labelledby="{ids}-decks">
+            <h3 id="{ids}-decks">{i18n.t('transfer.deck.decksTitle')}</h3>
+            <ul class="decks">
+              {#each data.decks as deck (deck.deckGuid)}
+                <li>
+                  <strong>{deck.name}</strong>
+                  <span class="muted small">{i18n.t('transfer.deck.deckLine', { kind: i18n.t(`transfer.deck.kinds.${deck.contentKind}`), notes: deck.notes, cards: deck.cards })}</span>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
         <dl class="tiles">
           <StatTile label={i18n.t('transfer.deck.counts.notes')} value={i18n.formatNumber(data.notes)} />
           <StatTile label={i18n.t('transfer.deck.counts.cards')} value={i18n.formatNumber(data.cards)} />
@@ -186,6 +207,19 @@
 
   .small {
     font-size: var(--text-sm);
+  }
+
+  .decks {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .decks li {
+    display: grid;
+    gap: var(--space-1);
   }
 
   .note {

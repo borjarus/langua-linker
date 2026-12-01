@@ -272,7 +272,12 @@ pub fn check_manifest(
             validation::MAX_DESCRIPTION_CHARS,
         ),
     ] {
-        if value.trim().is_empty() || value.chars().count() > max || !is_nfc(value) {
+        // The learner's own decks often have no description; exports keep it empty.
+        let may_be_empty = field == "description" && manifest.source == SourceKind::Import;
+        if (value.trim().is_empty() && !may_be_empty)
+            || value.chars().count() > max
+            || !is_nfc(value)
+        {
             issues.error(
                 "deck.text",
                 file,
@@ -281,7 +286,9 @@ pub fn check_manifest(
             );
         }
     }
-    if parse_level(&manifest.level).is_none() {
+    // The learner's own decks have no level; their exports leave it empty.
+    let no_level = manifest.source == SourceKind::Import && manifest.level.is_empty();
+    if !no_level && parse_level(&manifest.level).is_none() {
         issues.error(
             "deck.level",
             file,
@@ -391,20 +398,15 @@ pub fn check_manifest(
             "a sentence deck depends on at least one word deck",
         );
     }
-    match manifest.source {
-        SourceKind::Import if !manifest.depends_on.is_empty() => issues.error(
-            "package.dependency",
-            file,
-            None,
-            "an import package stands alone and depends on no deck",
-        ),
-        SourceKind::Bundled if manifest.origin.is_some() => issues.error(
+    // A single-file package must not depend on another deck (`Package::check`); inside a deck
+    // archive an imported deck may depend on a word deck listed earlier in the same archive.
+    if manifest.source == SourceKind::Bundled && manifest.origin.is_some() {
+        issues.error(
             "deck.origin",
             file,
             None,
             "origin describes import packages only",
-        ),
-        _ => {}
+        );
     }
     if mode == Mode::Release {
         let review = &manifest.review;

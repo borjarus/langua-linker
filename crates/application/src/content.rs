@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use langualinker_content::check::{
     DeckChecker, Issues, Mode, parse_deck_type, parse_note_type, parse_target_language,
 };
+use langualinker_content::deck_set::{self, DeckSet, SetError};
 use langualinker_content::format::{
     CardRecord, CardStateName, ContentKind, DeckManifest, NoteRecord, QueueName, ReviewKindName,
     SourceKind,
@@ -170,7 +171,10 @@ struct DeckOutcome {
 /// Result of importing a package (job `import`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportOutcome {
+    /// The first deck of the import (a deck archive's first word deck).
     pub deck_id: DeckId,
+    /// Every deck the import wrote, in import order (one for a package).
+    pub deck_ids: Vec<DeckId>,
     pub deck_created: bool,
     pub created: u32,
     pub updated: u32,
@@ -183,12 +187,26 @@ pub struct ImportOutcome {
     pub warnings: Vec<ContentWarning>,
 }
 
-/// What `previewDeckImport` shows before anything is written.
+/// One deck of a previewed import.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeckPreview {
+    pub manifest: DeckManifest,
+    pub notes: u32,
+    pub cards: u32,
+    pub existing_deck: Option<DeckId>,
+    pub new_notes: u32,
+    pub existing_notes: u32,
+}
+
+/// What `previewDeckImport` shows before anything is written. A deck archive (`.7z`) may hold
+/// several decks: `manifest` is then its first deck and the counts are totals.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PackagePreview {
     pub token: String,
     pub file_name: String,
     pub manifest: DeckManifest,
+    /// Every deck of the file in import order (one for a package).
+    pub decks: Vec<DeckPreview>,
     pub notes: u32,
     pub cards: u32,
     pub scheduled: u32,
@@ -203,9 +221,24 @@ pub struct PackagePreview {
     pub warnings: Vec<(&'static str, Option<u32>)>,
 }
 
+/// What a preview read: a single-file package or a deck archive.
+enum Pending {
+    Package(Arc<Package>),
+    Set(Arc<DeckSet>),
+}
+
+impl Pending {
+    fn notes(&self) -> u32 {
+        match self {
+            Self::Package(package) => package.manifest.expected_notes,
+            Self::Set(set) => set.decks.iter().map(|deck| deck.expected_notes).sum(),
+        }
+    }
+}
+
 struct StoredPreview {
     token: String,
-    package: Arc<Package>,
+    package: Arc<Pending>,
     fingerprint: String,
 }
 
@@ -367,9 +400,12 @@ impl<U: UnitOfWork> ContentService<U> {
             .collect())
     }
 
-    /// Reads an import package, checks it with the content rules and remembers it for
-    /// [`ContentService::commit_package`]. Nothing is written.
+    /// Reads an import package or a deck archive (`.7z`), checks it with the content rules and
+    /// remembers it for [`ContentService::commit_package`]. Nothing is written.
     pub fn preview_package(&self, file_name: &str, bytes: &[u8]) -> AppResult<PackagePreview> {
+        if deck_set::is_archive(bytes) {
+            return self.preview_set(file_name, bytes);
+        }
         let package = match Package::parse(bytes) {
             Err(NotAPackage::Zip) => return Err(AppError::UnsupportedFormat { format: "apkg" }),
             Err(NotAPackage::TooLarge) => {
@@ -385,55 +421,146 @@ impl<U: UnitOfWork> ContentService<U> {
         if check.issues.has_errors() {
             return Err(content_error(&check.issues));
         }
-        let warnings = check
-            .issues
-            .0
-            .iter()
-            .map(|issue| (issue.code, issue.line))
-            .collect();
-        let deck_guid = guid(&package.manifest.deck_guid)?;
-        let note_guids: Vec<String> = check.note_guids.iter().cloned().collect();
-        let (existing_deck, existing_notes, fingerprint) = self.db.read(move |tx| {
-            let deck = tx.deck_by_guid(&deck_guid)?;
-            if deck.as_ref().is_some_and(|deck| deck.deleted_at.is_some()) {
-                return Err(AppError::Deleted { entity: "deck" });
-            }
-            let mut existing = 0u32;
-            for note in &note_guids {
-                if let Ok(parsed) = Guid::parse(note)
-                    && tx.note_by_guid(&parsed)?.is_some()
-                {
-                    existing += 1;
-                }
-            }
-            Ok((
-                deck.map(|deck| deck.id),
-                existing,
-                tx.collection_fingerprint()?,
-            ))
-        })?;
-        let digest = Sha256::digest(format!(
-            "{}|{fingerprint}|{}",
-            package.body_sha256(),
-            self.clock.now().0
-        ));
-        let token: String = digest
-            .iter()
-            .take(12)
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        let preview = PackagePreview {
-            token: token.clone(),
-            file_name: file_name.to_owned(),
-            manifest: package.manifest.clone(),
+        let stats = deck_set::DeckStats {
             notes: check.notes,
             cards: check.cards,
             scheduled: check.scheduled,
             suspended: check.suspended,
             reviews: check.reviews,
-            existing_deck,
-            new_notes: check.notes - existing_notes,
-            existing_notes,
+            note_guids: check.note_guids,
+        };
+        let digest = package.body_sha256();
+        let manifests = vec![package.manifest.clone()];
+        self.remember(
+            file_name,
+            &digest,
+            manifests,
+            vec![stats],
+            &check.issues,
+            Pending::Package(Arc::new(package)),
+        )
+    }
+
+    /// A deck archive: every deck is checked, word decks before the sentence decks that link to
+    /// them.
+    fn preview_set(&self, file_name: &str, bytes: &[u8]) -> AppResult<PackagePreview> {
+        if bytes.len() > langualinker_content::package::MAX_PACKAGE_BYTES {
+            return Err(ValidationError::new("file", "tooLarge").into());
+        }
+        let set = match DeckSet::parse(bytes) {
+            Err(SetError::Encrypted) => {
+                return Err(AppError::UnsupportedFormat {
+                    format: "encrypted7z",
+                });
+            }
+            Err(SetError::Unreadable) => {
+                return Err(ValidationError::new("file", "unreadable").into());
+            }
+            Ok(Err(issues)) => return Err(content_error(&issues)),
+            Ok(Ok(set)) => set,
+        };
+        let check = set.check(Mode::Dev);
+        if check.issues.has_errors() {
+            return Err(content_error(&check.issues));
+        }
+        let digest = langualinker_content::reader::sha256_hex(bytes);
+        let manifests = set.decks.clone();
+        self.remember(
+            file_name,
+            &digest,
+            manifests,
+            check.decks,
+            &check.issues,
+            Pending::Set(Arc::new(set)),
+        )
+    }
+
+    /// Compares the checked decks with the collection and stores the preview.
+    fn remember(
+        &self,
+        file_name: &str,
+        digest: &str,
+        manifests: Vec<DeckManifest>,
+        stats: Vec<deck_set::DeckStats>,
+        issues: &Issues,
+        pending: Pending,
+    ) -> AppResult<PackagePreview> {
+        let warnings = issues
+            .0
+            .iter()
+            .map(|issue| (issue.code, issue.line))
+            .collect();
+        let lookups: Vec<(Guid, Vec<String>)> = manifests
+            .iter()
+            .zip(&stats)
+            .map(|(manifest, stats)| {
+                Ok((
+                    guid(&manifest.deck_guid)?,
+                    stats.note_guids.iter().cloned().collect(),
+                ))
+            })
+            .collect::<AppResult<_>>()?;
+        let (existing, fingerprint) = self.db.read(move |tx| {
+            let mut existing = Vec::with_capacity(lookups.len());
+            for (deck_guid, note_guids) in &lookups {
+                let deck = tx.deck_by_guid(deck_guid)?;
+                if deck.as_ref().is_some_and(|deck| deck.deleted_at.is_some()) {
+                    return Err(AppError::Deleted { entity: "deck" });
+                }
+                let mut notes = 0u32;
+                for note in note_guids {
+                    if let Ok(parsed) = Guid::parse(note)
+                        && tx.note_by_guid(&parsed)?.is_some()
+                    {
+                        notes += 1;
+                    }
+                }
+                existing.push((deck.map(|deck| deck.id), notes));
+            }
+            Ok((existing, tx.collection_fingerprint()?))
+        })?;
+        let digest = Sha256::digest(format!("{digest}|{fingerprint}|{}", self.clock.now().0));
+        let token: String = digest
+            .iter()
+            .take(12)
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let sum = |field: fn(&deck_set::DeckStats) -> u32| stats.iter().map(field).sum::<u32>();
+        let (notes, cards, scheduled, suspended, reviews) = (
+            sum(|deck| deck.notes),
+            sum(|deck| deck.cards),
+            sum(|deck| deck.scheduled),
+            sum(|deck| deck.suspended),
+            sum(|deck| deck.reviews),
+        );
+        let decks: Vec<DeckPreview> = manifests
+            .into_iter()
+            .zip(&stats)
+            .zip(existing)
+            .map(
+                |((manifest, stats), (existing_deck, existing_notes))| DeckPreview {
+                    manifest,
+                    notes: stats.notes,
+                    cards: stats.cards,
+                    existing_deck,
+                    new_notes: stats.notes.saturating_sub(existing_notes),
+                    existing_notes,
+                },
+            )
+            .collect();
+        let preview = PackagePreview {
+            token: token.clone(),
+            file_name: file_name.to_owned(),
+            manifest: decks[0].manifest.clone(),
+            notes,
+            cards,
+            scheduled,
+            suspended,
+            reviews,
+            existing_deck: decks.iter().find_map(|deck| deck.existing_deck),
+            new_notes: decks.iter().map(|deck| deck.new_notes).sum(),
+            existing_notes: decks.iter().map(|deck| deck.existing_notes).sum(),
+            decks,
             warnings,
         };
         *self
@@ -441,7 +568,7 @@ impl<U: UnitOfWork> ContentService<U> {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(StoredPreview {
             token,
-            package: Arc::new(package),
+            package: Arc::new(pending),
             fingerprint,
         });
         Ok(preview)
@@ -473,7 +600,7 @@ impl<U: UnitOfWork> ContentService<U> {
         if self.db.read(|tx| tx.collection_fingerprint())? != fingerprint {
             return Err(AppError::PreviewStale);
         }
-        let total = u64::from(package.manifest.expected_notes.max(1));
+        let total = u64::from(package.notes().max(1));
         let service = self.clone();
         self.jobs.start(
             NewJob {
@@ -487,7 +614,10 @@ impl<U: UnitOfWork> ContentService<U> {
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 context.begin_commit()?;
-                let outcome = service.install_package(&package)?;
+                let outcome = match package.as_ref() {
+                    Pending::Package(package) => service.install_package(package)?,
+                    Pending::Set(set) => service.install_set(set)?,
+                };
                 context.progress(total, total)?;
                 Ok(Some((service.encode.import)(&outcome)))
             }),
@@ -523,6 +653,7 @@ impl<U: UnitOfWork> ContentService<U> {
             .ok_or(AppError::Deleted { entity: "deck" })?;
         Ok(ImportOutcome {
             deck_id,
+            deck_ids: vec![deck_id],
             deck_created: outcome.deck_created,
             created: outcome.created,
             updated: outcome.updated,
@@ -533,6 +664,71 @@ impl<U: UnitOfWork> ContentService<U> {
             reviews: outcome.reviews,
             warnings: outcome.warnings,
         })
+    }
+
+    /// Imports every deck of an archive in import order inside one transaction: a failure
+    /// leaves the collection as it was.
+    fn install_set(&self, set: &Arc<DeckSet>) -> AppResult<ImportOutcome> {
+        let set = set.clone();
+        let rng = self.rng.clone();
+        let at = self.clock.now();
+        let outcomes = self.db.write(move |tx| {
+            let mut outcomes = Vec::with_capacity(set.decks.len());
+            for manifest in &set.decks {
+                let outcome = Installer {
+                    tx: &mut *tx,
+                    manifest,
+                    rng: rng.as_ref(),
+                    at,
+                    base_position: 0,
+                }
+                .run(set.as_ref())?;
+                outcomes.push(outcome);
+            }
+            Ok(outcomes)
+        })?;
+        self.events.collection_changed(
+            &[
+                CollectionScope::Decks,
+                CollectionScope::Notes,
+                CollectionScope::Cards,
+                CollectionScope::Stats,
+            ],
+            at,
+        );
+        let deck_ids: Vec<DeckId> = outcomes.iter().filter_map(|deck| deck.deck_id).collect();
+        let deck_id = *deck_ids
+            .first()
+            .ok_or(AppError::Deleted { entity: "deck" })?;
+        let mut result = ImportOutcome {
+            deck_id,
+            deck_ids,
+            deck_created: false,
+            created: 0,
+            updated: 0,
+            unchanged: 0,
+            kept: 0,
+            archived: 0,
+            scheduled: 0,
+            reviews: 0,
+            warnings: Vec::new(),
+        };
+        for deck in outcomes {
+            result.deck_created |= deck.deck_created;
+            result.created += deck.created;
+            result.updated += deck.updated;
+            result.unchanged += deck.unchanged;
+            result.kept += deck.kept;
+            result.archived += deck.archived;
+            result.scheduled += deck.scheduled;
+            result.reviews += deck.reviews;
+            for warning in deck.warnings {
+                if result.warnings.len() < MAX_WARNINGS {
+                    result.warnings.push(warning);
+                }
+            }
+        }
+        Ok(result)
     }
 
     /// GUIDs of decks waiting to be installed or updated.
@@ -1065,8 +1261,11 @@ impl Installer<'_> {
                     .collect(),
             })
             .collect();
-        self.tx
-            .replace_deck_outline(deck.id, Some(&manifest.level), &sections)?;
+        self.tx.replace_deck_outline(
+            deck.id,
+            Some(manifest.level.as_str()).filter(|level| !level.is_empty()),
+            &sections,
+        )?;
         let note_type = self.tx.note_type(kind)?;
         let mut position = self.tx.next_position()?;
         self.base_position = position;

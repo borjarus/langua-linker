@@ -1,5 +1,5 @@
 {
-  "apiVersion": "1.11",
+  "apiVersion": "1.12",
   "errorCodes": [
     "VALIDATION_FAILED",
     "VERSION_CONFLICT",
@@ -650,7 +650,8 @@
       "errors": [
         "NOT_FOUND",
         "STORAGE_FULL",
-        "CANCELLED"
+        "CANCELLED",
+        "VALIDATION_FAILED"
       ],
       "emits": [
         "job_progress"

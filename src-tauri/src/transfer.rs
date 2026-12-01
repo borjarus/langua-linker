@@ -92,6 +92,7 @@ fn format(value: AppFormat) -> ExportFormat {
     match value {
         AppFormat::Csv => ExportFormat::Csv,
         AppFormat::Apkg => ExportFormat::Apkg,
+        AppFormat::Deck => ExportFormat::Deck,
     }
 }
 
@@ -244,6 +245,7 @@ pub async fn export_deck(backend: State<'_, Backend>, input: Value) -> Result<Jo
         format: match input.format {
             ExportFormat::Csv => AppFormat::Csv,
             ExportFormat::Apkg => AppFormat::Apkg,
+            ExportFormat::Deck => AppFormat::Deck,
         },
         include_scheduling: input.include_scheduling,
         formula_guard: input.formula_guard.unwrap_or(false),

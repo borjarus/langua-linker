@@ -4,6 +4,7 @@
 pub mod browser;
 pub mod content;
 pub mod dashboard;
+pub mod deck_export;
 pub mod error;
 pub mod grammar;
 pub mod jobs;
