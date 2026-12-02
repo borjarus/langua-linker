@@ -12,6 +12,7 @@
   import QueryView from '../shared/QueryView.svelte'
   import Screen from '../shared/Screen.svelte'
   import { StudyController } from '../study/studyController.svelte'
+  import { applyDeckOrder, moveDeck, readDeckOrder, saveDeckOrder } from './deckOrder'
   import NewDeckDialog from './NewDeckDialog.svelte'
 
   const { api, i18n, queries, router, toasts } = useServices()
@@ -23,6 +24,8 @@
   const ids = $props.id()
   let starting = $state(false)
   let creating = $state(false)
+  let order = $state(readDeckOrder())
+  let reordering = $state(false)
 
   /** Explicit handler: starting a session is a mutation and never runs on mount. */
   async function study(deckId: Id | null) {
@@ -43,6 +46,18 @@
   }
 
   const roots = (decks: DeckSummaryDto[]) => decks.filter((deck) => deck.parentId === null)
+  const shown = (decks: DeckSummaryDto[]) => applyDeckOrder(roots(decks), order)
+
+  function move(decks: DeckSummaryDto[], deckId: Id, delta: number) {
+    order = moveDeck(shown(decks).map((deck) => deck.id), deckId, delta)
+    saveDeckOrder(order)
+  }
+
+  function resetOrder() {
+    order = []
+    saveDeckOrder(order)
+  }
+
   const dueOf = (deck: DeckSummaryDto) => deck.counts.new + deck.counts.learning + deck.counts.review
 
   /**
@@ -82,6 +97,7 @@
     {/snippet}
     {#snippet ready(data)}
       {@const state = overall(data)}
+      {@const decks = shown(data.decks)}
       {#if data.resumable}
         {@const open = data.resumable}
         <section class="resume surface" aria-labelledby="{ids}-resume">
@@ -144,12 +160,51 @@
       </section>
 
       <section class="stack" aria-labelledby="{ids}-decks">
-        <h2 id="{ids}-decks" class="section-title">{i18n.t('dashboard.decks')}</h2>
-        <ul class="decks">
-          {#each roots(data.decks) as deck (deck.id)}
-            <li><DeckCard {deck} onstudy={(selected) => study(selected.id)} /></li>
-          {/each}
-        </ul>
+        <div class="row decks-header">
+          <h2 id="{ids}-decks" class="section-title">{i18n.t('dashboard.decks')}</h2>
+          {#if decks.length > 1}
+            <button type="button" class="btn" class:btn-primary={reordering} aria-pressed={reordering} onclick={() => (reordering = !reordering)}>
+              <Icon name={reordering ? 'check' : 'sort'} />{i18n.t(reordering ? 'dashboard.reorderDone' : 'dashboard.reorder')}
+            </button>
+          {/if}
+        </div>
+        {#if reordering}
+          <p class="muted">{i18n.t('dashboard.reorderHint')}</p>
+          <ol class="order" aria-labelledby="{ids}-decks">
+            {#each decks as deck, index (deck.id)}
+              <li class="order-item surface">
+                <span class="order-name" dir="auto">{deck.name}</span>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-icon"
+                  disabled={index === 0}
+                  aria-label={i18n.t('dashboard.moveUp', { name: deck.name })}
+                  onclick={() => move(data.decks, deck.id, -1)}
+                >
+                  <Icon name="chevronUp" />
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-icon"
+                  disabled={index === decks.length - 1}
+                  aria-label={i18n.t('dashboard.moveDown', { name: deck.name })}
+                  onclick={() => move(data.decks, deck.id, 1)}
+                >
+                  <Icon name="chevronDown" />
+                </button>
+              </li>
+            {/each}
+          </ol>
+          {#if order.length > 0}
+            <button type="button" class="btn btn-ghost reset-order" onclick={resetOrder}>{i18n.t('dashboard.reorderReset')}</button>
+          {/if}
+        {:else}
+          <ul class="decks">
+            {#each decks as deck (deck.id)}
+              <li><DeckCard {deck} onstudy={(selected) => study(selected.id)} /></li>
+            {/each}
+          </ul>
+        {/if}
       </section>
     {/snippet}
   </QueryView>
@@ -205,6 +260,36 @@
 
   .study-all {
     width: 100%;
+  }
+
+  .decks-header {
+    justify-content: space-between;
+  }
+
+  .order {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .order-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-block: var(--space-1);
+  }
+
+  .order-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: var(--weight-medium);
+    overflow-wrap: anywhere;
+  }
+
+  .reset-order {
+    justify-self: start;
   }
 
   .decks {

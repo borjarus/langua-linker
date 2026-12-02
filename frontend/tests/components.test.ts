@@ -138,7 +138,27 @@ describe('DeckCard', () => {
     unmount()
     renderWith(DeckCard, services, { deck: { ...deck, contentState: 'preparing' }, onstudy: vi.fn() })
     expect(screen.getByText('Preparing content…')).toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Study/ })).not.toBeInTheDocument()
+  })
+
+  it('folds a reference-only deck until the learner opens it', async () => {
+    const services = await createTestServices({ language: 'en' })
+    renderWith(DeckCard, services, { deck: { ...deck, inStudy: false }, onstudy: vi.fn() })
+    expect(screen.queryByText('22 cards')).not.toBeInTheDocument()
+    const toggle = screen.getByRole('button', { name: 'Show details: Niemiecki — słówka' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await fireEvent.click(toggle)
+    expect(screen.getByText('22 cards')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Collapse: Niemiecki — słówka' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('starts a deck in study open and lets the learner fold it', async () => {
+    const services = await createTestServices({ language: 'en' })
+    renderWith(DeckCard, services, { deck, onstudy: vi.fn() })
+    expect(screen.getByText('22 cards')).toBeInTheDocument()
+    await fireEvent.click(screen.getByRole('button', { name: 'Collapse: Niemiecki — słówka' }))
+    expect(screen.queryByText('22 cards')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show details: Niemiecki — słówka' })).toHaveAttribute('aria-expanded', 'false')
   })
 })
 

@@ -6,6 +6,7 @@
   import { CARD_FLAGS, type CardDetailsDto, type CardFlag, type TargetLanguage } from '../../api/types'
   import { useServices } from '../../app/context'
   import Chip from '../../components/Chip.svelte'
+  import { cardStateTone } from '../../components/cardStateTone'
   import Disclosure from '../../components/Disclosure.svelte'
   import Icon from '../../components/Icon.svelte'
   import RichText from '../../components/RichText.svelte'
@@ -39,7 +40,7 @@
   </div>
   <p class="question"><span class="muted">{i18n.t('card.asks')}</span> <RichText text={question} /></p>
   <div class="row">
-    <Chip label={i18n.t(`study.states.${card.state}`)} />
+    <Chip label={i18n.t(`study.states.${card.state}`)} tone={cardStateTone(card.state)} />
     {#if suspended}<Chip label={i18n.t('card.suspended')} tone="warning" icon="close" />{/if}
     {#if buried}<Chip label={i18n.t('card.buried')} tone="warning" icon="clock" />{/if}
     {#if card.flag !== 'none'}<Chip label={i18n.t('study.flagged', { flag: i18n.t(`study.flags.${card.flag}`) })} icon="flag" tone="warning" />{/if}

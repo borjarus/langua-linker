@@ -69,7 +69,7 @@ describe('dashboard', () => {
     const { stop } = await render('#/home', 'preparing')
     const deck = await screen.findByRole('article', { name: /English — words A1/ })
     expect(within(deck).getByText('Preparing content…')).toBeInTheDocument()
-    expect(within(deck).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(deck).queryByRole('button', { name: /^Study/ })).not.toBeInTheDocument()
     stop()
   })
 

@@ -6,6 +6,7 @@
   import type { Route } from '../../app/routes'
   import AssociationPanel from '../../components/AssociationPanel.svelte'
   import Chip from '../../components/Chip.svelte'
+  import { cardStateTone } from '../../components/cardStateTone'
   import Dialog from '../../components/Dialog.svelte'
   import EmptyState from '../../components/EmptyState.svelte'
   import ErrorState from '../../components/ErrorState.svelte'
@@ -274,7 +275,7 @@
           <p class="deck-name muted" dir="auto"><Icon name="folder" /><span>{i18n.t('study.deckOfCard', { name: card.deckName })}</span></p>
         {/if}
         <div class="row chips">
-          <Chip label={i18n.t(`study.states.${card.state}`)} />
+          <Chip label={i18n.t(`study.states.${card.state}`)} tone={cardStateTone(card.state)} />
           {#if card.direction === 'reverse'}<Chip label={i18n.t('study.reverse')} icon="refresh" />{/if}
           {#if card.flag !== 'none'}<Chip label={i18n.t('study.flagged', { flag: i18n.t(`study.flags.${card.flag}`) })} icon="flag" tone="warning" />{/if}
           <!-- Counts are visible with the question; the sections open only with the answer. -->

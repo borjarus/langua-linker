@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon, { type IconName } from './Icon.svelte'
 
-  export type ChipTone = 'neutral' | 'info' | 'success' | 'warning' | 'error' | 'primary'
+  export type ChipTone = 'neutral' | 'info' | 'success' | 'warning' | 'error' | 'primary' | 'highlight'
 
   interface Props {
     label: string
@@ -84,6 +84,11 @@
   .chip-error {
     border-color: var(--color-error);
     background: var(--color-error-soft);
+  }
+
+  .chip-highlight {
+    border-color: var(--color-highlight);
+    background: var(--color-highlight-soft);
   }
 
   .chip-primary {

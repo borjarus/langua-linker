@@ -7,6 +7,11 @@ All notable changes to LanguaLinker. Versions follow `X.Y.Z` / `X.Y.Z-(alpha|bet
 ### Added
 - Deck archives (.7z): the deck import on the Transfer screen also reads an unencrypted 7-Zip archive with a MANIFEST and one or more decks (for example a word deck and its sentence deck) and imports them together, words first.
 - Export a deck as a deck archive (.7z) in the same layout: notes, associations, grammar tips, word links and chapters, plus the word decks a sentence deck links to. Progress stays in the app.
+- Reorder the decks on the dashboard ("Reorder", then the arrows). The order is remembered on this device; "Restore the default order" brings back the built-in one.
+
+### Changed
+- Card state chips are coloured: "New" blue, "Review" yellow.
+- Every deck on the dashboard can be collapsed to its name with the arrow next to it. Decks you study start open; reference-only decks start collapsed.
 
 ## [0.5.3-beta.1] — 2026-11-22
 
