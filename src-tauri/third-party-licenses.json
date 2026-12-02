@@ -43,7 +43,7 @@
  },
  {
   "name": "aes",
-  "version": "0.8.4",
+  "version": "0.9.4",
   "license": "MIT OR Apache-2.0",
   "url": "https://github.com/RustCrypto/block-ciphers",
   "source": "cargo"
@@ -161,8 +161,15 @@
   "source": "cargo"
  },
  {
+  "name": "block-buffer",
+  "version": "0.12.1",
+  "license": "MIT OR Apache-2.0",
+  "url": "https://github.com/RustCrypto/utils",
+  "source": "cargo"
+ },
+ {
   "name": "block-padding",
-  "version": "0.3.3",
+  "version": "0.4.2",
   "license": "MIT OR Apache-2.0",
   "url": "https://github.com/RustCrypto/utils",
   "source": "cargo"
@@ -232,7 +239,7 @@
  },
  {
   "name": "cbc",
-  "version": "0.1.2",
+  "version": "0.2.1",
   "license": "MIT OR Apache-2.0",
   "url": "https://github.com/RustCrypto/block-modes",
   "source": "cargo"
@@ -274,7 +281,7 @@
  },
  {
   "name": "cipher",
-  "version": "0.4.4",
+  "version": "0.5.2",
   "license": "MIT OR Apache-2.0",
   "url": "https://github.com/RustCrypto/traits",
   "source": "cargo"
@@ -287,8 +294,15 @@
   "source": "cargo"
  },
  {
+  "name": "const-oid",
+  "version": "0.10.3",
+  "license": "Apache-2.0 OR MIT",
+  "url": "https://github.com/RustCrypto/formats",
+  "source": "cargo"
+ },
+ {
   "name": "cookie",
-  "version": "0.18.2",
+  "version": "0.18.3",
   "license": "MIT OR Apache-2.0",
   "url": "https://github.com/SergioBenitez/cookie-rs",
   "source": "cargo"
@@ -308,8 +322,22 @@
   "source": "cargo"
  },
  {
+  "name": "cpubits",
+  "version": "0.1.1",
+  "license": "MIT OR Apache-2.0",
+  "url": "https://github.com/RustCrypto/utils",
+  "source": "cargo"
+ },
+ {
   "name": "cpufeatures",
   "version": "0.2.17",
+  "license": "MIT OR Apache-2.0",
+  "url": "https://github.com/RustCrypto/utils",
+  "source": "cargo"
+ },
+ {
+  "name": "cpufeatures",
+  "version": "0.3.1",
   "license": "MIT OR Apache-2.0",
   "url": "https://github.com/RustCrypto/utils",
   "source": "cargo"
@@ -338,6 +366,13 @@
  {
   "name": "crypto-common",
   "version": "0.1.7",
+  "license": "MIT OR Apache-2.0",
+  "url": "https://github.com/RustCrypto/traits",
+  "source": "cargo"
+ },
+ {
+  "name": "crypto-common",
+  "version": "0.2.2",
   "license": "MIT OR Apache-2.0",
   "url": "https://github.com/RustCrypto/traits",
   "source": "cargo"
@@ -429,6 +464,13 @@
  {
   "name": "digest",
   "version": "0.10.7",
+  "license": "MIT OR Apache-2.0",
+  "url": "https://github.com/RustCrypto/traits",
+  "source": "cargo"
+ },
+ {
+  "name": "digest",
+  "version": "0.11.3",
   "license": "MIT OR Apache-2.0",
   "url": "https://github.com/RustCrypto/traits",
   "source": "cargo"
@@ -749,6 +791,13 @@
   "source": "cargo"
  },
  {
+  "name": "hybrid-array",
+  "version": "0.4.15",
+  "license": "MIT OR Apache-2.0",
+  "url": "https://github.com/RustCrypto/hybrid-array",
+  "source": "cargo"
+ },
+ {
   "name": "hyper",
   "version": "1.12.0",
   "license": "MIT",
@@ -876,7 +925,7 @@
  },
  {
   "name": "inout",
-  "version": "0.1.4",
+  "version": "0.2.6",
   "license": "MIT OR Apache-2.0",
   "url": "https://github.com/RustCrypto/utils",
   "source": "cargo"
@@ -1044,7 +1093,7 @@
  },
  {
   "name": "lzma-rust2",
-  "version": "0.16.5",
+  "version": "0.19.0",
   "license": "Apache-2.0",
   "url": "https://github.com/hasenbanck/lzma-rust2/",
   "source": "cargo"
@@ -1744,7 +1793,7 @@
  },
  {
   "name": "sevenz-rust2",
-  "version": "0.20.2",
+  "version": "0.21.6",
   "license": "Apache-2.0",
   "url": "https://github.com/hasenbanck/sevenz-rust",
   "source": "cargo"
@@ -1759,6 +1808,13 @@
  {
   "name": "sha2",
   "version": "0.10.9",
+  "license": "MIT OR Apache-2.0",
+  "url": "https://github.com/RustCrypto/hashes",
+  "source": "cargo"
+ },
+ {
+  "name": "sha2",
+  "version": "0.11.3",
   "license": "MIT OR Apache-2.0",
   "url": "https://github.com/RustCrypto/hashes",
   "source": "cargo"
