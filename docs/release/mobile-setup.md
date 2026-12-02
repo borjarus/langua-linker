@@ -10,7 +10,7 @@ Installed per user, no admin rights needed:
 | Android SDK | platforms 34, 36; build-tools 34–37 | `%LOCALAPPDATA%\Android\Sdk` (`ANDROID_HOME`) |
 | Command-line tools | latest (13114758) | `Sdk\cmdline-tools\latest` |
 | NDK | r27d LTS `27.3.13750724` | `NDK_HOME` |
-| Rust targets | aarch64/armv7/i686/x86_64-linux-android | rustup (toolchain 1.90.0) |
+| Rust targets | aarch64/armv7/i686/x86_64-linux-android | rustup (toolchain 1.93.0) |
 
 Build and run:
 
@@ -50,7 +50,7 @@ Requirements: macOS with Xcode 16+, an Apple ID (free account works for device t
 ```bash
 # toolchain
 xcode-select --install
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # rust-toolchain.toml pins 1.90.0
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # rust-toolchain.toml pins 1.93.0
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 brew install node@24 cocoapods
 
