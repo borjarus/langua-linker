@@ -27,7 +27,7 @@ jobs:
       - run: npm run verify:beta
       - run: npm run verify:release
       - run: node --test scripts/tauri-variant.test.mjs
-      - run: npm audit --audit-level=high
+      # npm audit and cargo audit run in audit.yml (lockfile changes, weekly, on demand).
 
   e2e:
     runs-on: ubuntu-latest
@@ -85,7 +85,3 @@ jobs:
       # Bundled content gate (plan Phase 8 step 14). The release gate (`--release`: native review
       # and rights audit recorded) runs before a beta/release build once D-04 is closed.
       - run: cargo run --locked -q -p langualinker-content --bin content-lint -- content/decks
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-audit
-      - run: cargo audit

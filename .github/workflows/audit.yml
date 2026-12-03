@@ -1,0 +1,45 @@
+name: Audit
+
+# Security advisories are published independently of our commits, so the audits do not run on
+# every push (a new advisory would turn unrelated commits red). They run when a lockfile
+# changes, weekly against the current advisory databases, and on demand.
+on:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.lock
+      - frontend/package-lock.json
+      - .github/workflows/audit.yml
+  pull_request:
+    paths:
+      - Cargo.lock
+      - frontend/package-lock.json
+      - .github/workflows/audit.yml
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm audit --audit-level=high
+
+  cargo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit

@@ -33,7 +33,21 @@ pub fn unpack(archive: &[u8], password: &str) -> io::Result<BTreeMap<String, Vec
 
 /// Unpacks every file of an archive into memory; refuses archives whose files add up to more
 /// than `max_total` bytes (checked against the declared sizes before anything is read).
+///
+/// `sevenz-rust2` can panic on some damaged archives (an index out of bounds in its header
+/// reader, found by the fuzz tests); such a panic is reported as invalid data, never a crash.
 pub(crate) fn unpack_limited(
+    archive: &[u8],
+    password: Password,
+    max_total: u64,
+) -> io::Result<BTreeMap<String, Vec<u8>>> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        unpack_unguarded(archive, password, max_total)
+    }))
+    .unwrap_or_else(|_| Err(invalid("content archive: damaged archive")))
+}
+
+fn unpack_unguarded(
     archive: &[u8],
     password: Password,
     max_total: u64,
