@@ -550,6 +550,17 @@
     height: 1.1rem;
   }
 
+  /* On a phone the three actions fit one row: no icons, tighter padding (they still wrap at large text). */
+  @media (max-width: 30rem) {
+    .form-actions .btn {
+      padding: var(--space-1) var(--space-2);
+    }
+
+    .form-actions .btn :global(svg) {
+      display: none;
+    }
+  }
+
   .type {
     display: flex;
     align-items: flex-start;
