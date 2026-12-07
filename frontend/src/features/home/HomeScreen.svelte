@@ -212,6 +212,7 @@
 
 <NewDeckDialog
   open={creating}
+  decks={dashboard.state.status === 'ready' ? dashboard.state.data.decks : []}
   onclose={() => (creating = false)}
   oncreated={(created) => {
     creating = false

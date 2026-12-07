@@ -95,6 +95,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "grammar_translations",
         sql: include_str!("../../migrations/0009_grammar_translations.sql"),
     },
+    Migration {
+        version: 10,
+        name: "deck_limit_weight",
+        sql: include_str!("../../migrations/0010_deck_limit_weight.sql"),
+    },
 ];
 
 /// Highest schema version this build understands.
@@ -636,6 +641,30 @@ mod tests {
     /// v8 → v9: existing chapters get no translations (an empty object) until the next content
     /// update brings them.
     #[test]
+    fn v9_collection_upgrades_to_deck_limits_and_weights() {
+        let mut conn = memory();
+        migrate(&mut conn, None, &MIGRATIONS[..9], 1).unwrap();
+        insert_deck(&conn);
+        let report = migrate(&mut conn, None, MIGRATIONS, 2).unwrap();
+        assert_eq!((report.from_version, report.to_version), (9, 10));
+        let (limit, weight): (Option<i64>, i64) = conn
+            .query_row("SELECT daily_limit, weight FROM decks", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+        assert_eq!((limit, weight), (None, 5));
+        assert!(
+            conn.execute("UPDATE decks SET daily_limit = 30, weight = 10", [])
+                .is_ok()
+        );
+        assert!(conn.execute("UPDATE decks SET weight = 0", []).is_err());
+        assert!(
+            conn.execute("UPDATE decks SET daily_limit = 0", [])
+                .is_err()
+        );
+    }
+
+    #[test]
     fn v8_collection_upgrades_to_grammar_translations() {
         let mut conn = memory();
         migrate(&mut conn, None, &MIGRATIONS[..8], 1).unwrap();
@@ -646,7 +675,7 @@ mod tests {
             [],
         )
         .unwrap();
-        let report = migrate(&mut conn, None, MIGRATIONS, 2).unwrap();
+        let report = migrate(&mut conn, None, &MIGRATIONS[..9], 2).unwrap();
         assert_eq!((report.from_version, report.to_version), (8, 9));
         let translations: String = conn
             .query_row("SELECT title_translations FROM deck_sections", [], |row| {

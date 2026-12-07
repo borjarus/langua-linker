@@ -34,8 +34,15 @@ pub const MAX_TAG_CHARS: usize = 64;
 pub const MAX_TAGS: usize = 50;
 /// Maximum serialized size of one IPC payload accepted by a command.
 pub const MAX_PAYLOAD_BYTES: usize = 1_048_576;
-/// Maximum deck nesting depth (a root deck has depth 1).
-pub const MAX_DECK_DEPTH: usize = 8;
+/// Maximum deck nesting depth (a root deck has depth 1): a parent deck, its subdecks and theirs.
+pub const MAX_DECK_DEPTH: usize = 3;
+/// Bounds of a deck's optional daily card limit (new and review cards together).
+pub const MAX_DECK_DAILY_LIMIT: u32 = 9999;
+/// Bounds of a deck's weight in a session over its parent.
+pub const MIN_DECK_WEIGHT: u8 = 1;
+pub const MAX_DECK_WEIGHT: u8 = 10;
+/// Weight of a deck that was never weighted.
+pub const DEFAULT_DECK_WEIGHT: u8 = 5;
 
 /// Trims and checks a required single-line text.
 pub fn required_text(

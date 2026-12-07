@@ -244,7 +244,7 @@ pub async fn complete_onboarding(
     blocking(move || {
         let input = OnboardingInput {
             operation_id: input.operation_id,
-            native_language: langualinker_domain::deck::NativeLanguage::Pl,
+            native_language: crate::content::domain_native_language(input.native_language),
             target_languages: input
                 .target_languages
                 .into_iter()

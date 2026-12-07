@@ -4,19 +4,42 @@ use crate::validation::{self, ValidationError, ValidationResult};
 use crate::{DeckConfigId, DeckId, Guid, TimestampMs, coded_enum};
 
 coded_enum! {
-    /// Learner's native language (L1). Polish only in v1.
-    pub enum NativeLanguage { Pl = 1 }
+    /// Learner's native language (L1): the language of translations, tips and associations.
+    pub enum NativeLanguage { Pl = 1, En = 2, De = 3, Es = 4 }
 }
 
 coded_enum! {
     /// Language being learned (L2); a property of the deck.
-    pub enum TargetLanguage { De = 1, En = 2, Es = 3 }
+    pub enum TargetLanguage { De = 1, En = 2, Es = 3, Pl = 4 }
 }
 
 impl NativeLanguage {
     pub fn code(self) -> &'static str {
         match self {
             Self::Pl => "pl",
+            Self::En => "en",
+            Self::De => "de",
+            Self::Es => "es",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        match code {
+            "pl" => Some(Self::Pl),
+            "en" => Some(Self::En),
+            "de" => Some(Self::De),
+            "es" => Some(Self::Es),
+            _ => None,
+        }
+    }
+
+    /// The same language as a language to learn.
+    pub fn as_target(self) -> TargetLanguage {
+        match self {
+            Self::Pl => TargetLanguage::Pl,
+            Self::En => TargetLanguage::En,
+            Self::De => TargetLanguage::De,
+            Self::Es => TargetLanguage::Es,
         }
     }
 }
@@ -27,6 +50,17 @@ impl TargetLanguage {
             Self::De => "de",
             Self::En => "en",
             Self::Es => "es",
+            Self::Pl => "pl",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        match code {
+            "de" => Some(Self::De),
+            "en" => Some(Self::En),
+            "es" => Some(Self::Es),
+            "pl" => Some(Self::Pl),
+            _ => None,
         }
     }
 }
@@ -94,6 +128,30 @@ pub struct Deck {
     /// `false` keeps the deck out of every study session and due count (a reference deck whose
     /// words sentences still link to).
     pub in_study: bool,
+    /// Most cards (new and review together) a day from this deck and its subdecks; `None` leaves
+    /// only the preset limits.
+    pub daily_limit: Option<u32>,
+    /// Share of this deck's cards (1–10) in a session over its parent deck.
+    pub weight: u8,
+}
+
+/// Checks a deck's daily limit and weight.
+pub fn check_limit_and_weight(daily_limit: Option<u32>, weight: u8) -> ValidationResult {
+    if let Some(limit) = daily_limit {
+        validation::in_range(
+            "dailyLimit",
+            limit.into(),
+            1,
+            validation::MAX_DECK_DAILY_LIMIT.into(),
+        )?;
+    }
+    validation::in_range(
+        "weight",
+        weight.into(),
+        validation::MIN_DECK_WEIGHT.into(),
+        validation::MAX_DECK_WEIGHT.into(),
+    )?;
+    Ok(())
 }
 
 /// Validated input for a new deck.
@@ -124,29 +182,31 @@ impl NewDeck {
 }
 
 /// Rejects moving `deck` under `new_parent` when that would create a cycle or exceed the depth.
-/// `parent_of` returns the parent of any deck id (`None` for roots or unknown ids).
+/// `height` is the number of levels of the moved deck's own subtree (1 for a deck without
+/// subdecks). `parent_of` returns the parent of any deck id (`None` for roots or unknown ids).
 pub fn check_reparent(
     deck: DeckId,
     new_parent: Option<DeckId>,
+    height: usize,
     parent_of: impl Fn(DeckId) -> Option<DeckId>,
 ) -> ValidationResult {
-    let Some(mut cursor) = new_parent else {
-        return Ok(());
-    };
-    let mut depth = 1;
-    loop {
-        if cursor == deck {
+    let mut ancestors = 0usize;
+    let mut cursor = new_parent;
+    // A cycle is reported before the depth; the walk is bounded in case the tree is broken.
+    while let Some(id) = cursor {
+        if id == deck {
             return Err(ValidationError::new("parentId", "cycle"));
         }
-        depth += 1;
-        if depth > validation::MAX_DECK_DEPTH {
-            return Err(ValidationError::new("parentId", "tooDeep"));
+        ancestors += 1;
+        if ancestors > validation::MAX_DECK_DEPTH * 8 {
+            break;
         }
-        match parent_of(cursor) {
-            Some(parent) => cursor = parent,
-            None => return Ok(()),
-        }
+        cursor = parent_of(id);
     }
+    if ancestors + height.max(1) > validation::MAX_DECK_DEPTH {
+        return Err(ValidationError::new("parentId", "tooDeep"));
+    }
+    Ok(())
 }
 
 /// Number of FSRS-6 weights w0–w20.
@@ -308,17 +368,28 @@ mod tests {
             3 => Some(DeckId(2)),
             _ => None,
         };
-        assert!(check_reparent(DeckId(4), Some(DeckId(3)), parent_of).is_ok());
+        assert!(check_reparent(DeckId(4), Some(DeckId(2)), 1, parent_of).is_ok());
         assert_eq!(
-            check_reparent(DeckId(1), Some(DeckId(3)), parent_of)
+            check_reparent(DeckId(4), Some(DeckId(3)), 1, parent_of)
+                .unwrap_err()
+                .reason,
+            "tooDeep"
+        );
+        // A deck with a subdeck fits only directly under a root.
+        assert!(check_reparent(DeckId(4), Some(DeckId(1)), 2, parent_of).is_ok());
+        assert!(check_reparent(DeckId(4), Some(DeckId(2)), 2, parent_of).is_err());
+        assert!(check_reparent(DeckId(4), None, 3, parent_of).is_ok());
+        assert!(check_reparent(DeckId(4), None, 4, parent_of).is_err());
+        assert_eq!(
+            check_reparent(DeckId(1), Some(DeckId(3)), 1, parent_of)
                 .unwrap_err()
                 .reason,
             "cycle"
         );
-        assert!(check_reparent(DeckId(1), Some(DeckId(1)), parent_of).is_err());
+        assert!(check_reparent(DeckId(1), Some(DeckId(1)), 1, parent_of).is_err());
         let chain = |id: DeckId| (id.0 > 1).then(|| DeckId(id.0 - 1));
         assert_eq!(
-            check_reparent(DeckId(100), Some(DeckId(8)), chain)
+            check_reparent(DeckId(100), Some(DeckId(8)), 1, chain)
                 .unwrap_err()
                 .reason,
             "tooDeep"

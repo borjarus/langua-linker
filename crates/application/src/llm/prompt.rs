@@ -115,6 +115,9 @@ impl Params {
 fn native_name(language: NativeLanguage) -> &'static str {
     match language {
         NativeLanguage::Pl => "Polish",
+        NativeLanguage::En => "English",
+        NativeLanguage::De => "German",
+        NativeLanguage::Es => "Spanish",
     }
 }
 
@@ -123,6 +126,7 @@ fn target_name(language: TargetLanguage) -> &'static str {
         TargetLanguage::De => "German",
         TargetLanguage::En => "English",
         TargetLanguage::Es => "Spanish",
+        TargetLanguage::Pl => "Polish",
     }
 }
 

@@ -1,24 +1,28 @@
 <script lang="ts">
   import { toErrorDto } from '../../api/errors'
-  import { DECK_TYPES, TARGET_LANGUAGES, type DeckOverviewDto, type DeckType, type ErrorDto, type TargetLanguage } from '../../api/types'
+  import { DECK_TYPES, TARGET_LANGUAGES, type DeckOverviewDto, type DeckType, type ErrorDto, type Id, type TargetLanguage } from '../../api/types'
   import { useServices } from '../../app/context'
   import Dialog from '../../components/Dialog.svelte'
   import ErrorState from '../../components/ErrorState.svelte'
   import { newOperationId } from '../../services/operationId'
+  import { fitsUnder } from '../deck/deckDepth'
 
   interface Props {
     open: boolean
     onclose: () => void
     oncreated: (deck: DeckOverviewDto) => void
+    /** Existing decks, offered as the parent of the new one (a group such as "English A"). */
+    decks?: readonly { id: Id; name: string; parentId: Id | null }[]
   }
 
-  let { open, onclose, oncreated }: Props = $props()
+  let { open, onclose, oncreated, decks = [] }: Props = $props()
   const { api, i18n } = useServices()
   const ids = $props.id()
 
   let name = $state('')
   let targetLanguage = $state<TargetLanguage>('de')
   let deckType = $state<DeckType>('Linguistic')
+  let parentId = $state('')
   let touched = $state(false)
   let saving = $state(false)
   let error = $state<ErrorDto | null>(null)
@@ -26,11 +30,13 @@
   let operationId = newOperationId()
 
   const nameMissing = $derived(name.trim() === '')
+  const parents = $derived(decks.filter((deck) => fitsUnder(deck.id, 1, decks)))
 
   function reset() {
     name = ''
     targetLanguage = 'de'
     deckType = 'Linguistic'
+    parentId = ''
     touched = false
     error = null
     operationId = newOperationId()
@@ -49,7 +55,7 @@
     saving = true
     error = null
     try {
-      const deck = await api.createDeck({ operationId, name: name.trim(), parentId: null, targetLanguage, deckType })
+      const deck = await api.createDeck({ operationId, name: name.trim(), parentId: parentId || null, targetLanguage, deckType })
       reset()
       oncreated(deck)
     } catch (caught) {
@@ -84,6 +90,16 @@
         {/each}
       </select>
     </div>
+    {#if parents.length > 0}
+      <div class="field">
+        <label for="{ids}-parent">{i18n.t('deck.edit.parent')}</label>
+        <select id="{ids}-parent" class="input" bind:value={parentId}>
+          <option value="">{i18n.t('deck.edit.topLevel')}</option>
+          {#each parents as deck (deck.id)}<option value={deck.id}>{deck.name}</option>{/each}
+        </select>
+        <p class="muted hint">{i18n.t('deck.edit.tooDeep')}</p>
+      </div>
+    {/if}
     <fieldset class="types">
       <legend>{i18n.t('deck.form.type')}</legend>
       {#each DECK_TYPES as type (type)}

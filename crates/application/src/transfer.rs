@@ -28,7 +28,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use langualinker_domain::calendar::{StudyCalendar, StudyDay};
 use langualinker_domain::card::{Card, CardFlag, CardState, NewCard, QueueState};
-use langualinker_domain::deck::{Deck, DeckType, NativeLanguage, NewDeck, TargetLanguage};
+use langualinker_domain::deck::{Deck, DeckType, NewDeck, TargetLanguage};
 use langualinker_domain::note::{NewNote, Note, NoteFields, NoteTypeKind};
 use langualinker_domain::review::ReviewLog;
 use langualinker_domain::text::nfc;
@@ -823,6 +823,7 @@ pub fn apply_csv(
 ) -> AppResult<CsvOutcome> {
     let (language, deck_type) = new_deck_template(tx, plan)?;
     let config_id = crate::settings::default_preset(tx)?;
+    let native_language = crate::content::native_language(tx)?;
     let (zone, cutoff) = tx.collection_calendar()?;
     let calendar = StudyCalendar::new(&zone, cutoff).unwrap_or(StudyCalendar::utc(cutoff));
 
@@ -834,7 +835,7 @@ pub fn apply_csv(
         name: name.to_owned(),
         parent_id: parent,
         description: String::new(),
-        native_language: NativeLanguage::Pl,
+        native_language,
         target_language: language,
         deck_type,
         config_id,

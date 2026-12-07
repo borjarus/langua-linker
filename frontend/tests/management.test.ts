@@ -200,6 +200,8 @@ describe('editor', () => {
     const forward = await cardOf(mock, '"see you later"')
     const before = (await mock.getNoteDetails(forward.cardId)).cards.find((card) => card.id === reverse.cardId)
     await services.router.navigate({ name: 'editor', query: { cardId: forward.cardId } })
+    // The note type list is folded to the chosen type until opened.
+    await user.click(await screen.findByRole('button', { name: /Tap to change/ }))
     await user.click(await screen.findByRole('radio', { name: /^Basic One card/ }))
     const preview = region(/^Preview/)
     expect(within(preview).getByText('Will be archived')).toBeInTheDocument()
@@ -209,6 +211,8 @@ describe('editor', () => {
     expect((await mock.getNoteDetails(forward.cardId)).archivedOrdinals).toEqual([1])
 
     await services.router.navigate({ name: 'editor', query: { cardId: forward.cardId } })
+    // The note type list is folded to the chosen type until opened.
+    await user.click(await screen.findByRole('button', { name: /Tap to change/ }))
     await user.click(await screen.findByRole('radio', { name: /^Basic and reversed/ }))
     expect(within(region(/^Preview/)).getByText('Restored with history')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Save' }))
@@ -220,6 +224,8 @@ describe('editor', () => {
 
   it('links selected words of a sentence only to a word the user picks', async () => {
     const { services, mock, calls, stop, user } = await open('#/editor?deckId=2')
+    // The note type list is folded to the chosen type until opened.
+    await user.click(await screen.findByRole('button', { name: /Tap to change/ }))
     await user.click(await screen.findByRole('radio', { name: /^Sentence(?! and reversed)/ }))
     const front = screen.getByRole('textbox', { name: 'Sentence (German)' }) as HTMLTextAreaElement
     await user.type(front, 'Der Tee ist heiß.')

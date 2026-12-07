@@ -73,6 +73,16 @@ Phase 7 extends the Rust side per command: the DTO deserializes its frozen input
 - `collection_changed` after a committed rating/undo (`cards`, `stats`; undo also `notes`), card action (`cards`, `decks`; a delete also `notes`, `stats`), favorite or link choice (`notes`), and ending a session (`stats`).
 - Known deviation from checklist rule 3, fixed with the next minor version: `startStudy`, `getRatingPreview` and `rateCard` can answer `VALIDATION_FAILED` (paused or finished session, card outside the session, card not studyable) or `DELETED`; `setFavoriteAssociation` and `resolveWordLink` can answer `DELETED` for a deleted note.
 
+## Changes in v1.13 (Native languages, deck limits and weights, 2026-12-07)
+
+- Minor (additive), with one documented deviation: `NativeLanguage` gains `en`, `de`, `es` and `TargetLanguage` gains `pl` — new members of output enums, accepted because frontend and backend ship as one app (as in v1.3 and v1.5).
+- `SettingsPatch` gains optional `nativeLanguage`; `SettingsDto.nativeLanguage` is the stored choice (else the onboarding answer, else `pl`). New decks, CSV imports and the deck catalogue follow it; existing decks keep theirs. `completeOnboarding` accepts every native language and refuses a target language equal to it (`VALIDATION_FAILED { field: "targetLanguages", reason: "native" }`).
+- `BundledDeckDto` gains `nativeLanguage` (a 1.12 payload without it deserializes as `pl`); onboarding offers the decks of the chosen native language.
+- `DeckSummaryDto` gains `dailyLimit: number | null` (most cards — new and review together — a day from the deck and its subdecks, on top of the preset limits) and `weight: number` (1–10, the deck's share of the cards in a session over its parent; default 5). `DeckPatchDto` gains optional `dailyLimit` (`null` removes it) and `weight`. Out of range: `VALIDATION_FAILED { field: "dailyLimit" | "weight" }`.
+- Decks nest at most 3 levels deep (was 8): `createDeck` / `updateDeck` answer `VALIDATION_FAILED { field: "parentId", reason: "tooDeep" }` when the deck with its own subdecks would end up deeper; trees made by older versions stay until moved. CSV deck paths take at most 3 levels.
+- Storage: migration 0010 adds `decks.daily_limit` (NULL) and `decks.weight` (5).
+- Content: deck manifests may declare `nativeLanguage` `en`/`de`/`es` and `targetLanguage` `pl` (never the same), and texts may carry `pl` translations besides `en`.
+
 ## Changes in v1.12 (Deck archives, 2026-12-01)
 
 - Minor (additive), [ADR-14](../adr/ADR-14-bundled-content.md) §22–24. `previewDeckImport` also reads a deck archive: an unencrypted 7-Zip file with a `MANIFEST` (the flat directory tree of the archive) and one or more decks of the content format (`<stem>.json` manifest + `<stem>.ndjson` notes). `DeckImportPreviewDto` gains `decks: DeckImportDeckDto[]` (`deckGuid`, `name`, `targetLanguage`, `contentKind`, `noteType`, `level`, `notes`, `cards`, `newNotes`, `existingNotes`, `existingDeckId`), every deck of the file in import order; for an archive the other fields describe its first deck and their counts are totals. A 1.11 payload without it deserializes as `[]`. `commitDeckImport` imports all decks of an archive in one transaction; `JobResultDto.import.deckId` is the first deck.

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { toErrorDto } from '../../api/errors'
-  import { TARGET_LANGUAGES, type ErrorDto, type SettingsDto, type TargetLanguage, type ThemePreference, type UiLanguage } from '../../api/types'
+  import { NATIVE_LANGUAGES, TARGET_LANGUAGES, targetsFor, type ErrorDto, type NativeLanguage, type SettingsDto, type ThemePreference, type UiLanguage } from '../../api/types'
   import { savePreference } from '../../app/bootstrap'
   import { useServices } from '../../app/context'
   import { href, type RouteTarget } from '../../app/routes'
@@ -13,6 +13,7 @@
   import { useQuery } from '../../services/query.svelte'
   import type { TextScale } from '../../services/theme.svelte'
   import Screen from '../shared/Screen.svelte'
+  import { NOTE_TYPE_KINDS, readDefaultNoteType, saveDefaultNoteType, type DefaultNoteType } from '../editor/editorPrefs'
   import SaveStatus from './SaveStatus.svelte'
   import { SettingsController } from './settingsController.svelte'
 
@@ -22,7 +23,18 @@
   const presets = useQuery(queries, () => ({ key: ['presets'], fetch: () => api.listPresets() }))
   const THEMES: ThemePreference[] = ['system', 'light', 'dark']
   const SCALES: TextScale[] = ['normal', 'large', 'huge']
-  const TARGETS: readonly TargetLanguage[] = TARGET_LANGUAGES
+  let defaultNoteType = $state<DefaultNoteType>(readDefaultNoteType())
+
+  function changeDefaultNoteType(value: DefaultNoteType) {
+    defaultNoteType = value
+    saveDefaultNoteType(value)
+  }
+
+  async function changeNativeLanguage(settings: SettingsDto, language: NativeLanguage) {
+    // The suggested language of new decks cannot be the native one.
+    const target = settings.defaultTargetLanguage === language ? targetsFor(language)[0] : undefined
+    await controller.update('nativeLanguage', target ? { nativeLanguage: language, defaultTargetLanguage: target } : { nativeLanguage: language })
+  }
   const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
   const FALLBACK_ZONES = ['Europe/Warsaw', 'Europe/Berlin', 'Europe/London', 'Europe/Dublin', 'America/New_York', 'UTC']
 
@@ -119,10 +131,7 @@
     { target: { name: 'settingsTransfer' }, label: 'routes.settingsTransfer', icon: 'copy' },
     { target: { name: 'settingsBackup' }, label: 'routes.settingsBackup', icon: 'folder' },
     { target: { name: 'settingsAbout' }, label: 'routes.settingsAbout', icon: 'help' },
-    { target: { name: 'settingsAttributions' }, label: 'routes.settingsAttributions', icon: 'link' },
     { target: { name: 'onboarding', query: { from: 'settings' } }, label: 'settings.onboardingAgain', icon: 'refresh' },
-    { target: { name: 'gallery' }, label: 'routes.gallery', icon: 'cards', devOnly: true },
-    { target: { name: 'diagnostics' }, label: 'routes.diagnostics', icon: 'settings', devOnly: true },
   ]
 </script>
 
@@ -145,14 +154,19 @@
         <SaveStatus {controller} field="uiLanguage" />
       </div>
       <div class="field">
-        <span class="label">{i18n.t('settings.nativeLanguage')}</span>
-        <p>{i18n.t(`settings.nativeLanguages.${settings.nativeLanguage}`)}</p>
+        <label for="{ids}-native">{i18n.t('settings.nativeLanguage')}</label>
+        <select id="{ids}-native" class="input" value={settings.nativeLanguage} onchange={(event) => changeNativeLanguage(settings, event.currentTarget.value as NativeLanguage)}>
+          {#each NATIVE_LANGUAGES as language (language)}
+            <option value={language}>{i18n.t(`settings.nativeLanguages.${language}`)}</option>
+          {/each}
+        </select>
         <p class="muted hint">{i18n.t('settings.nativeLanguageHint')}</p>
+        <SaveStatus {controller} field="nativeLanguage" />
       </div>
       <fieldset class="field">
         <legend>{i18n.t('settings.targetLanguage')}</legend>
         <div class="row">
-          {#each TARGETS as language (language)}
+          {#each targetsFor(settings.nativeLanguage) as language (language)}
             <label class="choice">
               <input type="radio" name="{ids}-target" checked={settings.defaultTargetLanguage === language} onchange={() => controller.update('defaultTargetLanguage', { defaultTargetLanguage: language })} />
               {i18n.t(`deck.targetLanguages.${language}`)}
@@ -162,6 +176,16 @@
         <p class="muted hint">{i18n.t('settings.targetLanguageHint')}</p>
         <SaveStatus {controller} field="defaultTargetLanguage" />
       </fieldset>
+      <div class="field">
+        <label for="{ids}-note-type">{i18n.t('settings.defaultNoteType')}</label>
+        <select id="{ids}-note-type" class="input" value={defaultNoteType} onchange={(event) => changeDefaultNoteType(event.currentTarget.value as DefaultNoteType)}>
+          {#each NOTE_TYPE_KINDS as kind (kind)}
+            <option value={kind}>{i18n.t(`editor.noteTypes.${kind}`)}</option>
+          {/each}
+          <option value="last">{i18n.t('settings.defaultNoteTypeLast')}</option>
+        </select>
+        <p class="muted hint">{i18n.t('settings.defaultNoteTypeHint')}</p>
+      </div>
     </section>
 
     <section class="surface stack" aria-labelledby="{ids}-appearance">
@@ -346,7 +370,7 @@
         <SaveStatus {controller} field="ttsRate" />
       </div>
       <ul class="voices">
-        {#each TARGETS as language (language)}
+        {#each TARGET_LANGUAGES as language (language)}
           <li>
             <span>{i18n.t(`deck.targetLanguages.${language}`)}: {i18n.t(`settings.voice.${availability(language)}`)}</span>
             {#if settings.ttsEnabled && availability(language) === 'available'}
@@ -380,8 +404,7 @@
     border: 0;
   }
 
-  legend,
-  .label {
+  legend {
     margin-bottom: var(--space-1);
     font-weight: var(--weight-medium);
   }

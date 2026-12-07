@@ -19,7 +19,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use langualinker_content::check::{
-    DeckChecker, Issues, Mode, parse_deck_type, parse_note_type, parse_target_language,
+    DeckChecker, Issues, Mode, parse_deck_type, parse_native_language, parse_note_type,
+    parse_target_language,
 };
 use langualinker_content::deck_set::{self, DeckSet, SetError};
 use langualinker_content::format::{
@@ -75,6 +76,7 @@ pub struct BundledDeckInfo {
     pub guid: String,
     pub name: String,
     pub description: String,
+    pub native_language: NativeLanguage,
     pub target_language: TargetLanguage,
     pub deck_type: DeckType,
     pub note_count: u32,
@@ -307,6 +309,18 @@ fn read_onboarding(tx: &mut dyn Repositories) -> AppResult<Option<StoredOnboardi
         .transpose()
 }
 
+/// The learner's native language: the one chosen in the settings, else at onboarding, else Polish.
+pub fn native_language(tx: &mut dyn Repositories) -> AppResult<NativeLanguage> {
+    if let Some(code) = crate::settings::load_doc(tx)?.native_language
+        && let Some(language) = NativeLanguage::from_code(&code)
+    {
+        return Ok(language);
+    }
+    Ok(read_onboarding(tx)?
+        .and_then(|stored| NativeLanguage::from_code(&stored.native_language))
+        .unwrap_or(NativeLanguage::Pl))
+}
+
 /// Target language codes chosen at onboarding (empty before it).
 pub fn onboarding_target_languages(tx: &mut dyn Repositories) -> AppResult<Vec<String>> {
     Ok(read_onboarding(tx)?
@@ -374,6 +388,7 @@ impl<U: UnitOfWork> ContentService<U> {
                     guid: deck.deck_guid.clone(),
                     name: deck.name.clone(),
                     description: deck.description.clone(),
+                    native_language: parse_native_language(&deck.native_language)?,
                     target_language: parse_target_language(&deck.target_language)?,
                     deck_type: parse_deck_type(&deck.deck_type)?,
                     note_count: deck.expected_notes,
@@ -778,7 +793,10 @@ impl<U: UnitOfWork> ContentService<U> {
             completed: stored.as_ref().is_some_and(|stored| stored.completed),
             available,
             installed,
-            native_language: NativeLanguage::Pl,
+            native_language: stored
+                .as_ref()
+                .and_then(|stored| NativeLanguage::from_code(&stored.native_language))
+                .unwrap_or(NativeLanguage::Pl),
             target_languages: targets,
             daily_goal,
         })
@@ -790,6 +808,12 @@ impl<U: UnitOfWork> ContentService<U> {
         validation::in_range("dailyGoal", input.daily_goal.into(), 1, 500)?;
         if input.target_languages.is_empty() {
             return Err(ValidationError::new("targetLanguages", "required").into());
+        }
+        if input
+            .target_languages
+            .contains(&input.native_language.as_target())
+        {
+            return Err(ValidationError::new("targetLanguages", "native").into());
         }
         let unique: HashSet<_> = input.target_languages.iter().collect();
         if unique.len() != input.target_languages.len() {
@@ -1234,7 +1258,8 @@ impl Installer<'_> {
                         name: manifest.name.clone(),
                         parent_id: None,
                         description: manifest.description.clone(),
-                        native_language: NativeLanguage::Pl,
+                        native_language: parse_native_language(&manifest.native_language)
+                            .ok_or(ValidationError::new("content", "language.native"))?,
                         target_language: parse_target_language(&manifest.target_language)
                             .ok_or(ValidationError::new("content", "language.target"))?,
                         deck_type: parse_deck_type(&manifest.deck_type)

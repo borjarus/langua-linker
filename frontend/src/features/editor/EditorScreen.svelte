@@ -6,6 +6,7 @@
   import { href, type Route } from '../../app/routes'
   import Chip from '../../components/Chip.svelte'
   import Dialog from '../../components/Dialog.svelte'
+  import Disclosure from '../../components/Disclosure.svelte'
   import ErrorState from '../../components/ErrorState.svelte'
   import Icon from '../../components/Icon.svelte'
   import Skeleton from '../../components/Skeleton.svelte'
@@ -34,6 +35,8 @@
   let tagDraft = $state('')
   let tipDraft = $state('')
   let resolving = $state(false)
+  /** The note type list stays folded to the chosen type until the learner opens it. */
+  let typesOpen = $state(false)
   /** Set right before leaving after a save, so the draft guard does not ask. */
   let leaving = false
 
@@ -204,11 +207,28 @@
             <p class="hint muted">{i18n.t(`deck.form.typeHints.${editor.deck.deckType}`)}</p>
           {/if}
         </div>
-        <fieldset class="types">
-          <legend>{i18n.t('editor.noteType')}</legend>
+        <div class="field">
+          <span class="label" id="{ids}-type-label">{i18n.t('editor.noteType')}</span>
+          <button
+            type="button"
+            class="type-summary"
+            aria-expanded={typesOpen}
+            aria-controls="{ids}-types"
+            aria-describedby="{ids}-type-label"
+            onclick={() => (typesOpen = !typesOpen)}
+          >
+            <span class="type-text">
+              <strong>{i18n.t(`editor.noteTypes.${editor.noteTypeKind}`)}</strong>
+              <span class="muted">{i18n.t(typesOpen ? 'editor.noteTypeHide' : 'editor.noteTypeChange')}</span>
+            </span>
+            <Icon name={typesOpen ? 'chevronUp' : 'chevronDown'} />
+          </button>
+        </div>
+        <fieldset id="{ids}-types" class="types" hidden={!typesOpen}>
+          <legend class="visually-hidden">{i18n.t('editor.noteType')}</legend>
           {#each data.noteTypes as type (type.kind)}
             <label class="type">
-              <input type="radio" name="{ids}-type" value={type.kind} bind:group={editor.noteTypeKind} />
+              <input type="radio" name="{ids}-type" value={type.kind} bind:group={editor.noteTypeKind} onchange={() => (typesOpen = false)} />
               <span class="type-text">
                 <strong>{i18n.t(`editor.noteTypes.${type.kind}`)}</strong>
                 <span class="muted">{i18n.t(`editor.noteTypeHints.${type.kind}`)}</span>
@@ -333,8 +353,8 @@
       </section>
 
       {#if editor.capabilities.associations}
-        <section class="surface stack" aria-labelledby="{ids}-associations">
-          <h2 id="{ids}-associations">{i18n.t('association.title')}</h2>
+        <Disclosure title={i18n.t('association.title')} icon="sparkles">
+          <div class="stack">
           {#if editor.details && editor.details.associations.length > 0}
             <p class="muted">{i18n.t('editor.existingAssociations', { count: editor.details.associations.length })}</p>
           {/if}
@@ -349,12 +369,13 @@
           {#if editor.details && editor.details.cards[0]}
             <a class="btn btn-ghost" href={href({ name: 'card', params: { id: editor.details.cards[0].id } })}>{i18n.t('editor.manageOnDetails')}</a>
           {/if}
-        </section>
+          </div>
+        </Disclosure>
       {/if}
 
       {#if editor.capabilities.grammarTips}
-        <section class="surface stack" aria-labelledby="{ids}-tips">
-          <h2 id="{ids}-tips">{i18n.t('grammar.title')}</h2>
+        <Disclosure title={i18n.t('grammar.title')} icon="book" count={editor.newTips.length || undefined}>
+          <div class="stack">
           {#if editor.details && editor.details.grammarTips.length > 0}
             <p class="muted">{i18n.t('editor.existingTips', { count: editor.details.grammarTips.length })}</p>
           {/if}
@@ -375,7 +396,8 @@
             <textarea id="{ids}-tip" class="input" rows="2" maxlength="500" bind:value={tipDraft}></textarea>
           </div>
           <button type="button" class="btn add-tip" disabled={!tipDraft.trim()} onclick={addTip}><Icon name="plus" />{i18n.t('editor.addTip')}</button>
-        </section>
+          </div>
+        </Disclosure>
       {/if}
 
       <section class="surface stack" aria-labelledby="{ids}-preview">
@@ -480,9 +502,52 @@
     border: 0;
   }
 
-  legend {
-    margin-bottom: var(--space-2);
+  .types[hidden] {
+    display: none;
+  }
+
+  .label {
     font-weight: var(--weight-medium);
+  }
+
+  .type-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: var(--touch-target);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-primary);
+    border-radius: var(--radius-sm);
+    background: var(--color-primary-soft);
+    color: var(--color-text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  /* Save from anywhere: the actions stay at the bottom of the screen, above the navigation. */
+  .form-actions {
+    position: sticky;
+    bottom: calc(var(--bottom-nav-space) + env(safe-area-inset-bottom));
+    z-index: 2;
+    gap: var(--space-2);
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-bg);
+    box-shadow: 0 -4px 12px rgb(0 0 0 / 8%);
+  }
+
+  .form-actions .btn {
+    min-height: 2.5rem;
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--text-sm);
+  }
+
+  .form-actions .btn :global(svg) {
+    width: 1.1rem;
+    height: 1.1rem;
   }
 
   .type {

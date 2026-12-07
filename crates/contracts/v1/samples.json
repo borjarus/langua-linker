@@ -1,12 +1,12 @@
 {
-  "apiVersion": "1.12",
+  "apiVersion": "1.13",
   "calls": [
     {
       "operation": "getAppInfo",
       "command": "get_app_info",
       "args": [],
       "output": {
-        "apiVersion": "1.12",
+        "apiVersion": "1.13",
         "appName": "LanguaLinker",
         "appVersion": "0.1.0",
         "mode": "demo"
@@ -55,7 +55,7 @@
       "args": [],
       "output": {
         "appVersion": "0.1.0",
-        "apiVersion": "1.12",
+        "apiVersion": "1.13",
         "schemaVersion": null,
         "fsrsVersion": "FSRS-6",
         "contentVersion": "2026.02-demo",
@@ -141,7 +141,9 @@
             "contentState": "ready",
             "version": 1,
             "level": "A1",
-            "inStudy": true
+            "inStudy": true,
+            "dailyLimit": null,
+            "weight": 5
           },
           {
             "id": "4",
@@ -169,7 +171,9 @@
             "contentState": "ready",
             "version": 1,
             "level": null,
-            "inStudy": true
+            "inStudy": true,
+            "dailyLimit": null,
+            "weight": 5
           },
           {
             "id": "1",
@@ -197,7 +201,9 @@
             "contentState": "ready",
             "version": 1,
             "level": "A1",
-            "inStudy": true
+            "inStudy": true,
+            "dailyLimit": null,
+            "weight": 5
           },
           {
             "id": "2",
@@ -225,7 +231,9 @@
             "contentState": "ready",
             "version": 1,
             "level": "A1",
-            "inStudy": true
+            "inStudy": true,
+            "dailyLimit": null,
+            "weight": 5
           },
           {
             "id": "5",
@@ -253,7 +261,9 @@
             "contentState": "ready",
             "version": 1,
             "level": "A1-A2",
-            "inStudy": true
+            "inStudy": true,
+            "dailyLimit": null,
+            "weight": 5
           }
         ],
         "streakDays": 6,
@@ -299,7 +309,9 @@
           "contentState": "ready",
           "version": 1,
           "level": "A1",
-          "inStudy": true
+          "inStudy": true,
+          "dailyLimit": null,
+          "weight": 5
         },
         "subdecks": [
           {
@@ -328,7 +340,9 @@
             "contentState": "ready",
             "version": 1,
             "level": "A1-A2",
-            "inStudy": true
+            "inStudy": true,
+            "dailyLimit": null,
+            "weight": 5
           }
         ],
         "description": "Podstawowe słownictwo z mnemotechnikami i wskazówkami gramatycznymi.",
@@ -625,7 +639,9 @@
           "contentState": "ready",
           "version": 1,
           "level": null,
-          "inStudy": true
+          "inStudy": true,
+          "dailyLimit": null,
+          "weight": 5
         },
         "subdecks": [],
         "description": "",
@@ -723,7 +739,9 @@
           "contentState": "ready",
           "version": 2,
           "level": null,
-          "inStudy": true
+          "inStudy": true,
+          "dailyLimit": null,
+          "weight": 5
         },
         "subdecks": [],
         "description": "",
@@ -3954,6 +3972,7 @@
             "guid": "deck-de-words-a1",
             "name": "Niemiecki — słówka A1",
             "description": "Podstawowe słownictwo z mnemotechnikami i wskazówkami gramatycznymi.",
+            "nativeLanguage": "pl",
             "targetLanguage": "de",
             "deckType": "Linguistic",
             "noteCount": 10,
@@ -3964,6 +3983,7 @@
             "guid": "deck-de-sentences-a1",
             "name": "Niemiecki — zdania A1",
             "description": "Zdania z linkami do słówek.",
+            "nativeLanguage": "pl",
             "targetLanguage": "de",
             "deckType": "Linguistic",
             "noteCount": 4,
@@ -3974,6 +3994,7 @@
             "guid": "deck-en-words-a1",
             "name": "English — words A1",
             "description": "Słówka angielskie z mnemotechnikami.",
+            "nativeLanguage": "pl",
             "targetLanguage": "en",
             "deckType": "TextWithAssociations",
             "noteCount": 5,

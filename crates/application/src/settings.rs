@@ -12,7 +12,7 @@
 //! transaction, before any of them can reach the network.
 
 use langualinker_domain::calendar::{StudyCalendar, StudyDay};
-use langualinker_domain::deck::TargetLanguage;
+use langualinker_domain::deck::{NativeLanguage, TargetLanguage};
 use langualinker_domain::free_days::FreeDays;
 use langualinker_domain::{DeckConfigId, TimestampMs, ValidationError};
 use serde::{Deserialize, Serialize};
@@ -170,7 +170,9 @@ impl Default for BackupSettings {
 #[serde(rename_all = "camelCase", default)]
 pub struct SettingsDoc {
     pub ui_language: UiLanguage,
-    /// Code (`de`, `en`, `es`); `None` follows the onboarding choice.
+    /// Code of the learner's native language; `None` follows the onboarding choice.
+    pub native_language: Option<String>,
+    /// Code (`de`, `en`, `es`, `pl`); `None` follows the onboarding choice.
     pub default_target_language: Option<String>,
     pub theme: Theme,
     /// `None` = the built-in preset.
@@ -195,6 +197,7 @@ impl Default for SettingsDoc {
     fn default() -> Self {
         Self {
             ui_language: UiLanguage::Pl,
+            native_language: None,
             default_target_language: None,
             theme: Theme::System,
             default_preset_id: None,
@@ -217,6 +220,7 @@ impl Default for SettingsDoc {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     pub doc: SettingsDoc,
+    pub native_language: NativeLanguage,
     pub default_target_language: TargetLanguage,
     pub daily_goal: u32,
     pub time_zone: String,
@@ -230,6 +234,7 @@ pub struct Settings {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SettingsChange {
     pub ui_language: Option<UiLanguage>,
+    pub native_language: Option<NativeLanguage>,
     pub default_target_language: Option<TargetLanguage>,
     pub theme: Option<Theme>,
     pub daily_goal: Option<u32>,
@@ -318,12 +323,20 @@ pub fn default_preset(tx: &mut dyn Repositories) -> AppResult<DeckConfigId> {
 
 pub fn read(tx: &mut dyn Repositories) -> AppResult<Settings> {
     let doc = load_doc(tx)?;
+    let native_language = crate::content::native_language(tx)?;
     let default_target_language = match doc.default_target_language.as_deref() {
         Some(code) => target_language(code),
         None => onboarding_target_languages(tx)?
             .first()
             .and_then(|code| target_language(code)),
     }
+    .filter(|language| *language != native_language.as_target())
+    .or_else(|| {
+        TargetLanguage::ALL
+            .iter()
+            .copied()
+            .find(|language| *language != native_language.as_target())
+    })
     .unwrap_or(TargetLanguage::De);
     let daily_goal = tx
         .setting(DAILY_GOAL_KEY)?
@@ -336,6 +349,7 @@ pub fn read(tx: &mut dyn Repositories) -> AppResult<Settings> {
         Consent::Unset
     };
     Ok(Settings {
+        native_language,
         default_target_language,
         daily_goal,
         time_zone,
@@ -421,6 +435,9 @@ pub fn update(
 
     if let Some(language) = change.ui_language {
         doc.ui_language = language;
+    }
+    if let Some(language) = change.native_language {
+        doc.native_language = Some(language.code().to_owned());
     }
     if let Some(language) = change.default_target_language {
         doc.default_target_language = Some(language.code().to_owned());

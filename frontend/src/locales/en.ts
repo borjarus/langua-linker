@@ -185,6 +185,7 @@ export const en = {
       de: 'German',
       en: 'English',
       es: 'Spanish',
+      pl: 'Polish',
     },
     counts: {
       new: 'New',
@@ -243,6 +244,12 @@ export const en = {
       moveScope: 'Moves {{decks}} deck(s) with {{cards}} card(s). Schedules do not change.',
       inStudy: 'Include in study sessions',
       inStudyHint: 'Turn off to keep the deck for reference only: sentences still link to its words, but its cards are not studied and not counted as due. Progress is kept.',
+      dailyLimit: 'Cards a day at most',
+      dailyLimitHint: 'New and review cards together, from this deck and its subdecks. Empty: only the preset limits apply.',
+      dailyLimitError: 'Enter a whole number from 1 to 9999, or leave it empty.',
+      weight: 'Weight in the parent deck',
+      weightHint: 'When you study the parent deck, its subdecks share the cards by weight (1–10): a deck of weight 6 gives twice as many as one of 3.',
+      tooDeep: 'Decks nest at most 3 levels deep.',
     },
     typeChange: {
       open: 'Change type…',
@@ -700,6 +707,8 @@ export const en = {
     where: 'Deck and note type',
     deck: 'Deck',
     noteType: 'Note type',
+    noteTypeChange: 'Tap to change',
+    noteTypeHide: 'Tap to fold',
     noteTypes: {
       Basic: 'Basic',
       BasicAndReversed: 'Basic and reversed',
@@ -983,9 +992,15 @@ export const en = {
     uiLanguage: 'App language',
     nativeLanguage: 'Your language (for explanations and associations)',
     nativeLanguages: {
+      en: 'English',
+      de: 'German',
+      es: 'Spanish',
       pl: 'Polish',
     },
-    nativeLanguageHint: 'This version teaches from Polish only.',
+    nativeLanguageHint: 'New decks, the deck catalogue and generated associations follow it. Decks you already have keep their language.',
+    defaultNoteType: 'Note type of a new card',
+    defaultNoteTypeHint: '"Save and add next" keeps the type and deck of the card you just saved.',
+    defaultNoteTypeLast: 'The one used last',
     targetLanguage: 'Language for new decks',
     targetLanguageHint: 'Each deck keeps its own language; this is only the suggestion for new ones.',
     appearance: 'Appearance',
@@ -1045,6 +1060,7 @@ export const en = {
         de: 'Guten Morgen! Wie geht es dir?',
         en: 'Good morning! How are you?',
         es: '¡Buenos días! ¿Cómo estás?',
+        pl: 'Dzień dobry! Jak się masz?',
       },
     },
     sections: 'More settings',
@@ -1325,7 +1341,7 @@ export const en = {
       pickOther: 'Choose another package',
       level: 'level {{level}}',
       origin: 'From {{file}}, converted {{date}}',
-      languages: { de: 'German', en: 'English', es: 'Spanish' },
+      languages: { de: 'German', en: 'English', es: 'Spanish', pl: 'Polish' },
       kinds: { words: 'words', sentences: 'sentences' },
       noteTypes: {
         Basic: 'one card per note',
@@ -1519,7 +1535,7 @@ export const en = {
     },
     native: {
       body: 'Explanations and associations are written for speakers of this language.',
-      hint: 'More languages may come later.',
+      hint: 'Ready-made decks for other languages can be imported from a deck archive (.7z) on the "Import & export" screen.',
     },
     target: {
       body: 'Choose one or both languages',

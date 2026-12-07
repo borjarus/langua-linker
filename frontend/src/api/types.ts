@@ -394,7 +394,7 @@ export type {
   ExportLossDto,
 }
 
-export const API_VERSION = '1.12'
+export const API_VERSION = '1.13'
 
 /** Equal sets of members: guards runtime lists against the Rust enums. */
 type SameMembers<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
@@ -416,10 +416,18 @@ export type DeckType = (typeof DECK_TYPES)[number]
 const deckTypesMatchRust: SameMembers<DeckType, GeneratedDeckType> = true
 void deckTypesMatchRust
 
-export const TARGET_LANGUAGES = ['de', 'en', 'es'] as const
+export const TARGET_LANGUAGES = ['de', 'en', 'es', 'pl'] as const
 /** Compile-time check: the runtime list equals the Rust `TargetLanguage` enum. */
 const targetLanguagesMatchRust: SameMembers<(typeof TARGET_LANGUAGES)[number], TargetLanguage> = true
 void targetLanguagesMatchRust
+
+export const NATIVE_LANGUAGES = ['pl', 'en', 'de', 'es'] as const
+/** Compile-time check: the runtime list equals the Rust `NativeLanguage` enum. */
+const nativeLanguagesMatchRust: SameMembers<(typeof NATIVE_LANGUAGES)[number], NativeLanguage> = true
+void nativeLanguagesMatchRust
+
+/** Languages a learner of `native` can study (never the native language itself). */
+export const targetsFor = (native: NativeLanguage): TargetLanguage[] => TARGET_LANGUAGES.filter((language) => language !== native)
 
 export const CARD_FLAGS = ['none', 'red', 'orange', 'green', 'blue', 'pink', 'turquoise', 'purple'] as const
 export type CardFlag = (typeof CARD_FLAGS)[number]

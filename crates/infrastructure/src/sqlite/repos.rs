@@ -148,7 +148,7 @@ impl SqliteRepos<'_> {
 
 const DECK_COLUMNS: &str = "d.id, d.guid, d.name, d.parent_id, d.description, d.native_language,
     d.target_language, s.deck_type, d.config_id, d.content_version, d.bundled, d.created_at,
-    d.updated_at, d.deleted_at, d.usn, d.version, d.level, d.in_study";
+    d.updated_at, d.deleted_at, d.usn, d.version, d.level, d.in_study, d.daily_limit, d.weight";
 
 fn deck_row(row: &Row<'_>) -> rusqlite::Result<Deck> {
     Ok(Deck {
@@ -170,6 +170,8 @@ fn deck_row(row: &Row<'_>) -> rusqlite::Result<Deck> {
         version: row.get(15)?,
         level: row.get(16)?,
         in_study: row.get(17)?,
+        daily_limit: row.get(18)?,
+        weight: row.get(19)?,
     })
 }
 
@@ -246,21 +248,52 @@ impl DeckRepository for SqliteRepos<'_> {
             &deck.description,
             langualinker_domain::validation::MAX_DESCRIPTION_CHARS,
         )?;
+        langualinker_domain::deck::check_limit_and_weight(deck.daily_limit, deck.weight)?;
         let tx = self.tx;
-        langualinker_domain::deck::check_reparent(deck.id, deck.parent_id, |id| {
-            tx.query_row("SELECT parent_id FROM decks WHERE id = ?1", [id.0], |row| {
-                row.get::<_, Option<i64>>(0)
-            })
-            .ok()
-            .flatten()
-            .map(DeckId)
-        })?;
+        // Levels of the deck's own subtree (1 = no subdecks).
+        let height: i64 = tx
+            .query_row(
+                "WITH RECURSIVE below(id, level) AS (
+                     SELECT ?1, 1
+                     UNION ALL
+                     SELECT d.id, below.level + 1 FROM decks d JOIN below ON d.parent_id = below.id
+                     WHERE d.deleted_at IS NULL AND below.level < 16
+                 ) SELECT MAX(level) FROM below",
+                [deck.id.0],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)?;
+        let current_parent: Option<i64> = tx
+            .query_row(
+                "SELECT parent_id FROM decks WHERE id = ?1",
+                [deck.id.0],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_sqlite)?
+            .flatten();
+        // Trees deeper than the limit from older versions stay; only a move is checked.
+        if current_parent != deck.parent_id.map(|id| id.0) {
+            langualinker_domain::deck::check_reparent(
+                deck.id,
+                deck.parent_id,
+                usize::try_from(height).unwrap_or(1),
+                |id| {
+                    tx.query_row("SELECT parent_id FROM decks WHERE id = ?1", [id.0], |row| {
+                        row.get::<_, Option<i64>>(0)
+                    })
+                    .ok()
+                    .flatten()
+                    .map(DeckId)
+                },
+            )?;
+        }
         let changed = self
             .tx
             .execute(
                 "UPDATE decks SET name = ?1, parent_id = ?2, description = ?3, target_language = ?4,
                      config_id = ?5, content_version = ?6, updated_at = ?7, usn = ?8,
-                     in_study = ?11, version = version + 1
+                     in_study = ?11, daily_limit = ?12, weight = ?13, version = version + 1
                  WHERE id = ?9 AND version = ?10 AND deleted_at IS NULL",
                 params![
                     name,
@@ -274,6 +307,8 @@ impl DeckRepository for SqliteRepos<'_> {
                     deck.id.0,
                     deck.version,
                     deck.in_study,
+                    deck.daily_limit,
+                    deck.weight,
                 ],
             )
             .map_err(map_sqlite)?;

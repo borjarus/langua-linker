@@ -296,6 +296,10 @@ pub struct SettingsPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ui_language: Option<UiLanguage>,
+    /// Since 1.13: the learner's native language (new decks and the deck catalogue follow it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub native_language: Option<NativeLanguage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub default_target_language: Option<TargetLanguage>,
@@ -568,7 +572,7 @@ mod tests {
             json!({ "dailyGoal": 25, "aiEndpoint": null })
         );
         assert!(
-            serde_json::from_value::<SettingsPatch>(json!({ "nativeLanguage": "pl" })).is_err()
+            serde_json::from_value::<SettingsPatch>(json!({ "nativeLanguage": "fr" })).is_err()
         );
     }
 

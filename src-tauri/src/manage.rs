@@ -20,10 +20,10 @@ use langualinker_contracts::dto::{
     DeckOverviewDto, DeckSummaryDto, DeckType, DeckTypeOptionDto, DeleteDeckInput,
     DeleteDeckResultDto, DeleteNoteInput, DeleteNoteResultDto, DuplicateCheckDto,
     DuplicateCheckInput, DuplicateNoteDto, EditorDataDto, EditorDeckOptionDto,
-    HiddenSectionCountsDto, NativeLanguage, NoteContentChange, NoteDetailsDto, NoteDto,
-    NoteTemplateDto, NoteTypeDto, NoteTypeKind, PresetConfigDto, PresetDto, Rating,
-    RetrievabilityDto, ReviewLogDto, SaveNoteInput, SavePresetInput, SearchInput, SearchWordsInput,
-    SortDirection, SortKey, UpdateDeckInput, UpdateNoteContentInput, WordMatchDto, WordMatchKind,
+    HiddenSectionCountsDto, NoteContentChange, NoteDetailsDto, NoteDto, NoteTemplateDto,
+    NoteTypeDto, NoteTypeKind, PresetConfigDto, PresetDto, Rating, RetrievabilityDto, ReviewLogDto,
+    SaveNoteInput, SavePresetInput, SearchInput, SearchWordsInput, SortDirection, SortKey,
+    UpdateDeckInput, UpdateNoteContentInput, WordMatchDto, WordMatchKind,
 };
 use langualinker_domain::deck::{self, DeckConfig};
 use langualinker_domain::{
@@ -92,7 +92,7 @@ fn summary_dto(item: langualinker_application::dashboard::DashboardDeck) -> Deck
         name: item.deck.name,
         parent_id: item.deck.parent_id.map(|id| text_id(id.0)),
         target_language: target_language(item.deck.target_language),
-        native_language: NativeLanguage::Pl,
+        native_language: crate::content::native_language(item.deck.native_language),
         deck_type: deck_type(item.deck.deck_type),
         capabilities: capabilities(item.deck.deck_type),
         counts: DeckCountsDto {
@@ -112,6 +112,8 @@ fn summary_dto(item: langualinker_application::dashboard::DashboardDeck) -> Deck
         version: clamp(item.deck.version),
         level: item.deck.level,
         in_study: item.deck.in_study,
+        daily_limit: item.deck.daily_limit,
+        weight: item.deck.weight,
     }
 }
 
@@ -361,6 +363,8 @@ pub async fn update_deck(
             .map(|value| id("presetId", value).map(DeckConfigId))
             .transpose()?,
         in_study: input.patch.in_study,
+        daily_limit: input.patch.daily_limit,
+        weight: input.patch.weight,
     };
     let collection = backend.collection()?;
     let pending = pending(collection)?;

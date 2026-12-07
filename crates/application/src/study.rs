@@ -413,6 +413,8 @@ impl DeckTree {
                         review: options.reviews_per_day.saturating_add(extra.review),
                     },
                     bury_siblings: options.bury_siblings,
+                    total: deck.daily_limit,
+                    weight: deck.weight,
                 }
             })
             .collect();
@@ -1315,6 +1317,8 @@ mod tests {
             version: 1,
             level: None,
             in_study: true,
+            daily_limit: None,
+            weight: 5,
         }
     }
 

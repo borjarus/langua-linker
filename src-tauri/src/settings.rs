@@ -18,11 +18,11 @@ use langualinker_contracts::dto::{
     AiProviderOptionDto, AiQuotaDto, AiSettingsDto, BackupDto, BackupInput, BackupKind,
     BackupLocation, BackupSettingsDto, CardStatesDto, CollectionCountsDto, ConsentState,
     DeleteBackupInput, DifficultyStabilityPointDto, ForecastAssumptionsDto, ForecastDayDto, JobDto,
-    LocalModelDto, LocalModelState, MaturityDto, NativeLanguage, PermissionState, RatioDto,
-    ResetInput, ResetPreviewDto, ResetPreviewInput, ResetScope, RestoreInput, RestorePreviewDto,
-    RestoreSource, ReviewDayDto, SettingsDto, ShareFileInput, ShareResultDto, ShareTarget,
-    StabilityBucketDto, StatsDto, StatsInput, StatsRange, ThemePreference, TrueRetentionDto,
-    UiLanguage, UpdateSettingsInput, ValidateRestoreInput,
+    LocalModelDto, LocalModelState, MaturityDto, PermissionState, RatioDto, ResetInput,
+    ResetPreviewDto, ResetPreviewInput, ResetScope, RestoreInput, RestorePreviewDto, RestoreSource,
+    ReviewDayDto, SettingsDto, ShareFileInput, ShareResultDto, ShareTarget, StabilityBucketDto,
+    StatsDto, StatsInput, StatsRange, ThemePreference, TrueRetentionDto, UiLanguage,
+    UpdateSettingsInput, ValidateRestoreInput,
 };
 use langualinker_domain::{DeckConfigId, DeckId, TimestampMs};
 use langualinker_infrastructure::backup::{self, BackupInfo};
@@ -238,7 +238,7 @@ fn settings_dto(
     let doc = settings.doc;
     SettingsDto {
         ui_language: ui_language_dto(doc.ui_language),
-        native_language: NativeLanguage::Pl,
+        native_language: crate::content::native_language(settings.native_language),
         default_target_language: target_language(settings.default_target_language),
         theme: theme_dto(doc.theme),
         daily_goal: settings.daily_goal,
@@ -450,6 +450,9 @@ pub async fn update_settings<R: Runtime>(
     };
     let change = SettingsChange {
         ui_language: patch.ui_language.map(domain_ui_language),
+        native_language: patch
+            .native_language
+            .map(crate::content::domain_native_language),
         default_target_language: patch.default_target_language.map(domain_target_language),
         theme: patch.theme.map(domain_theme),
         daily_goal: patch.daily_goal,

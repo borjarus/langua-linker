@@ -189,6 +189,7 @@ export const pl: LocaleResource = {
       de: 'Niemiecki',
       en: 'Angielski',
       es: 'Hiszpański',
+      pl: 'Polski',
     },
     counts: {
       new: 'Nowe',
@@ -251,6 +252,12 @@ export const pl: LocaleResource = {
       moveScope: 'Przenosi talie: {{decks}}, karty: {{cards}}. Harmonogramy się nie zmieniają.',
       inStudy: 'Uwzględniaj w sesjach nauki',
       inStudyHint: 'Wyłącz, aby zachować talię tylko jako słownik: zdania nadal linkują do jej słów, ale jej karty nie są uczone ani liczone jako do powtórki. Postęp zostaje zachowany.',
+      dailyLimit: 'Maksymalnie kart dziennie',
+      dailyLimitHint: 'Nowe i powtórki razem, z tej talii i jej podtalii. Puste pole: obowiązują tylko limity presetu.',
+      dailyLimitError: 'Wpisz liczbę całkowitą od 1 do 9999 albo zostaw pole puste.',
+      weight: 'Waga w talii nadrzędnej',
+      weightHint: 'Podczas nauki talii nadrzędnej jej podtalie dzielą się kartami według wag (1–10): talia z wagą 6 daje dwa razy więcej kart niż talia z wagą 3.',
+      tooDeep: 'Talie można zagnieżdżać najwyżej na 3 poziomy.',
     },
     typeChange: {
       open: 'Zmień typ…',
@@ -766,6 +773,8 @@ export const pl: LocaleResource = {
     where: 'Talia i typ notatki',
     deck: 'Talia',
     noteType: 'Typ notatki',
+    noteTypeChange: 'Dotknij, aby zmienić',
+    noteTypeHide: 'Dotknij, aby zwinąć',
     noteTypes: {
       Basic: 'Podstawowa',
       BasicAndReversed: 'Podstawowa i odwrotna',
@@ -1090,8 +1099,14 @@ export const pl: LocaleResource = {
     nativeLanguage: 'Twój język (objaśnienia i skojarzenia)',
     nativeLanguages: {
       pl: 'polski',
+      en: 'angielski',
+      de: 'niemiecki',
+      es: 'hiszpański',
     },
-    nativeLanguageHint: 'Ta wersja uczy wyłącznie z języka polskiego.',
+    nativeLanguageHint: 'Od niego zależą nowe talie, katalog talii i generowane skojarzenia. Istniejące talie zachowują swój język.',
+    defaultNoteType: 'Typ notatki nowej karty',
+    defaultNoteTypeHint: '„Zapisz i dodaj następną” zachowuje typ i talię właśnie zapisanej karty.',
+    defaultNoteTypeLast: 'Ostatnio użyty',
     targetLanguage: 'Język nowych talii',
     targetLanguageHint: 'Każda talia ma własny język; to tylko podpowiedź dla nowych.',
     appearance: 'Wygląd',
@@ -1151,6 +1166,7 @@ export const pl: LocaleResource = {
         de: 'Guten Morgen! Wie geht es dir?',
         en: 'Good morning! How are you?',
         es: '¡Buenos días! ¿Cómo estás?',
+        pl: 'Dzień dobry! Jak się masz?',
       },
     },
     sections: 'Więcej ustawień',
@@ -1441,7 +1457,7 @@ export const pl: LocaleResource = {
       pickOther: 'Wybierz inną paczkę',
       level: 'poziom {{level}}',
       origin: 'Z pliku {{file}}, przekonwertowano {{date}}',
-      languages: { de: 'niemiecki', en: 'angielski', es: 'hiszpański' },
+      languages: { de: 'niemiecki', en: 'angielski', es: 'hiszpański', pl: 'polski' },
       kinds: { words: 'słowa', sentences: 'zdania' },
       noteTypes: {
         Basic: 'jedna karta na notatkę',
@@ -1643,7 +1659,7 @@ export const pl: LocaleResource = {
     },
     native: {
       body: 'Objaśnienia i skojarzenia są pisane dla osób mówiących w tym języku.',
-      hint: 'Kolejne języki mogą pojawić się później.',
+      hint: 'Gotowe talie dla innych języków można zaimportować z archiwum talii (.7z) na ekranie „Import i eksport”.',
     },
     target: {
       body: 'Wybierz jeden lub oba języki',

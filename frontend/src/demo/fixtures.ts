@@ -43,6 +43,8 @@ export interface DeckRecord {
   level?: string | null
   /** `false` keeps the deck out of study sessions (reference only); absent = studied. */
   inStudy?: boolean
+  dailyLimit?: number | null
+  weight?: number
   /** Chapters of bundled content: notes tagged `tag` belong to the chapter. */
   sections?: { tag: string; title: string; titleTranslations?: Record<string, string> }[]
 }
@@ -426,6 +428,7 @@ export const BUNDLED_DECKS = DECK_SEEDS.filter(({ record }) => record.bundled &&
     guid: record.guid,
     name: record.name,
     description: record.description,
+    nativeLanguage: 'pl' as const,
     targetLanguage: record.targetLanguage,
     deckType: record.deckType,
     noteCount: notes.length,

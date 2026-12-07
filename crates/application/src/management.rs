@@ -20,7 +20,7 @@ use langualinker_domain::content::{
     SentenceWordLink, TipProvenance, WordLinkResolution,
 };
 use langualinker_domain::deck::{
-    Deck, DeckConfig, DeckConfigOptions, DeckType, NativeLanguage, NewDeck, TargetLanguage,
+    Deck, DeckConfig, DeckConfigOptions, DeckType, NewDeck, TargetLanguage,
 };
 use langualinker_domain::fsrs::FsrsParameters;
 use langualinker_domain::note::{CardDirection, NewNote, Note, NoteFields, NoteTypeKind};
@@ -241,17 +241,18 @@ pub fn create_deck(
                 .and_then(|deck| deck.parent_id)
         };
         // A new deck cannot close a cycle; only the depth below the parent matters.
-        langualinker_domain::deck::check_reparent(DeckId(0), Some(parent), parent_of)?;
+        langualinker_domain::deck::check_reparent(DeckId(0), Some(parent), 1, parent_of)?;
     }
     // The preset chosen in the settings (Phase 12), or the built-in one.
     let config_id = crate::settings::default_preset(tx)?;
+    let native_language = crate::content::native_language(tx)?;
     let deck = tx.insert_deck(
         &NewDeck {
             guid: rng.guid(),
             name,
             parent_id: input.parent_id,
             description: String::new(),
-            native_language: NativeLanguage::Pl,
+            native_language,
             target_language: input.target_language,
             deck_type: input.deck_type,
             config_id,
@@ -280,6 +281,9 @@ pub struct DeckPatch {
     pub deck_type: Option<DeckType>,
     pub preset_id: Option<DeckConfigId>,
     pub in_study: Option<bool>,
+    /// `Some(None)` removes the deck's daily limit.
+    pub daily_limit: Option<Option<u32>>,
+    pub weight: Option<u8>,
 }
 
 /// UpdateDeck at the version the screen showed: rename, describe, move (no cycles, bounded
@@ -330,6 +334,13 @@ pub fn update_deck(
     if let Some(in_study) = patch.in_study {
         deck.in_study = in_study;
     }
+    if let Some(daily_limit) = patch.daily_limit {
+        deck.daily_limit = daily_limit;
+    }
+    if let Some(weight) = patch.weight {
+        deck.weight = weight;
+    }
+    langualinker_domain::deck::check_limit_and_weight(deck.daily_limit, deck.weight)?;
     tx.update_deck(&deck, now)?;
     learning::record(tx, operation_id, OP_UPDATE_DECK, deck.id.0.to_string(), now)?;
     Ok(deck.id)
@@ -1359,6 +1370,7 @@ mod tests {
     //! `crates/infrastructure/tests/management.rs`.
 
     use langualinker_domain::Guid;
+    use langualinker_domain::deck::NativeLanguage;
 
     use super::*;
 
@@ -1382,6 +1394,8 @@ mod tests {
             version: 1,
             level: None,
             in_study: true,
+            daily_limit: None,
+            weight: 5,
         }
     }
 

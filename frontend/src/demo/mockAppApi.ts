@@ -679,6 +679,8 @@ export class MockAppApi implements AppApi {
       version: deck.version,
       level: deck.level ?? null,
       inStudy: deck.inStudy ?? true,
+      dailyLimit: deck.dailyLimit ?? null,
+      weight: deck.weight ?? 5,
     }
   }
 
@@ -1043,7 +1045,7 @@ export class MockAppApi implements AppApi {
     return this.#mutate('updateDeck', input.operationId, ['decks'], () => {
       const deck = this.#deck(input.deckId)
       if (deck.version !== input.expectedVersion) fail('VERSION_CONFLICT', { currentVersion: deck.version })
-      const { name, description, parentId, deckType, presetId, inStudy } = input.patch
+      const { name, description, parentId, deckType, presetId, inStudy, dailyLimit, weight } = input.patch
       if (name !== undefined) {
         if (!name.trim()) fail('VALIDATION_FAILED', { field: 'name' })
         if (name.trim().length > 120) fail('VALIDATION_FAILED', { field: 'name', reason: 'tooLong', max: 120 })
@@ -1063,6 +1065,14 @@ export class MockAppApi implements AppApi {
       if (deckType !== undefined) deck.deckType = deckType
       if (presetId !== undefined) deck.presetId = presetId
       if (inStudy !== undefined) deck.inStudy = inStudy
+      if (dailyLimit !== undefined) {
+        if (dailyLimit !== null && (!Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 9999)) fail('VALIDATION_FAILED', { field: 'dailyLimit' })
+        deck.dailyLimit = dailyLimit
+      }
+      if (weight !== undefined) {
+        if (!Number.isInteger(weight) || weight < 1 || weight > 10) fail('VALIDATION_FAILED', { field: 'weight' })
+        deck.weight = weight
+      }
       deck.version += 1
       return this.#deckOverview(deck.id)
     })
@@ -2255,8 +2265,7 @@ export class MockAppApi implements AppApi {
   completeOnboarding(input: CompleteOnboardingInput) {
     return this.#mutate('completeOnboarding', input.operationId, [], (): JobDto => {
       if (!Number.isInteger(input.dailyGoal) || input.dailyGoal < 1 || input.dailyGoal > 500) fail('VALIDATION_FAILED', { field: 'dailyGoal' })
-      if (input.nativeLanguage !== 'pl') fail('VALIDATION_FAILED', { field: 'nativeLanguage' })
-      if (input.targetLanguages.length === 0 || input.targetLanguages.some((language) => language !== 'de' && language !== 'en')) fail('VALIDATION_FAILED', { field: 'targetLanguages' })
+      if (input.targetLanguages.length === 0 || input.targetLanguages.includes(input.nativeLanguage)) fail('VALIDATION_FAILED', { field: 'targetLanguages' })
       for (const guid of input.deckGuids) {
         const deck = BUNDLED_DECKS.find((item) => item.guid === guid) ?? fail('VALIDATION_FAILED', { field: 'deckGuids', value: guid })
         if (!input.targetLanguages.includes(deck.targetLanguage)) fail('VALIDATION_FAILED', { field: 'deckGuids', value: guid })
@@ -2269,7 +2278,7 @@ export class MockAppApi implements AppApi {
         const created = this.#collection.notes.length - notesBefore
         this.#pendingCollection = null
         this.#onboardingCompleted = true
-        this.#settings = { ...this.#settings, dailyGoal: input.dailyGoal, defaultTargetLanguage: input.targetLanguages[0] ?? 'de', version: this.#settings.version + 1 }
+        this.#settings = { ...this.#settings, nativeLanguage: input.nativeLanguage, dailyGoal: input.dailyGoal, defaultTargetLanguage: input.targetLanguages[0] ?? 'de', version: this.#settings.version + 1 }
         return { result: { type: 'prepareContent', deckIds, created, updated: 0, unchanged: 0, kept: 0, archived: 0, warnings: [] } }
       }, ['decks', 'cards', 'settings'])
     })

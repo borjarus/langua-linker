@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { ONBOARDING_STEPS, TARGET_LANGUAGES, type OnboardingStateDto, type OnboardingStep, type TargetLanguage } from '../../api/types'
+  import { NATIVE_LANGUAGES, ONBOARDING_STEPS, targetsFor, type NativeLanguage, type OnboardingStateDto, type OnboardingStep, type TargetLanguage } from '../../api/types'
   import { useServices } from '../../app/context'
   import Chip from '../../components/Chip.svelte'
   import ErrorState from '../../components/ErrorState.svelte'
@@ -25,11 +25,11 @@
   const job = new JobTracker(api)
   $effect(() => job.listen())
 
-  const TARGETS: readonly TargetLanguage[] = TARGET_LANGUAGES
   const GOALS = [10, 20, 30, 50] as const
   const fromSettings = $derived(from === 'settings')
 
   let step = $state<OnboardingStep>('nativeLanguage')
+  let nativeLanguage = $state<NativeLanguage>('pl')
   let targetLanguages = $state<TargetLanguage[]>([])
   let dailyGoal = $state(20)
   let selected = $state<string[]>([])
@@ -44,14 +44,25 @@
   function init(state: OnboardingStateDto) {
     if (initialized) return
     initialized = true
-    targetLanguages = [...state.targetLanguages]
+    nativeLanguage = state.nativeLanguage
+    targetLanguages = state.targetLanguages.filter((language) => language !== nativeLanguage)
     dailyGoal = state.dailyGoal
-    selected = state.availableDecks.filter((deck) => targetLanguages.includes(deck.targetLanguage) && !state.installedDeckGuids.includes(deck.guid)).map((deck) => deck.guid)
+    selected = offered(state).filter((deck) => targetLanguages.includes(deck.targetLanguage) && !state.installedDeckGuids.includes(deck.guid)).map((deck) => deck.guid)
   }
 
   $effect(() => {
     if (onboarding.state.status === 'ready') init(onboarding.state.data)
   })
+
+  /** Catalogue decks written for the chosen native language. */
+  const offered = (state: OnboardingStateDto) => state.availableDecks.filter((deck) => deck.nativeLanguage === nativeLanguage)
+
+  function chooseNative(language: NativeLanguage, state: OnboardingStateDto) {
+    nativeLanguage = language
+    targetLanguages = targetLanguages.filter((item) => item !== language)
+    const allowed = new Set(offered(state).map((deck) => deck.guid))
+    selected = selected.filter((guid) => allowed.has(guid))
+  }
 
   async function go(next: OnboardingStep) {
     step = next
@@ -62,9 +73,9 @@
 
   function toggleLanguage(language: TargetLanguage, state: OnboardingStateDto, checked: boolean) {
     targetLanguages = checked ? [...targetLanguages, language] : targetLanguages.filter((item) => item !== language)
-    const allowed = new Set(state.availableDecks.filter((deck) => targetLanguages.includes(deck.targetLanguage)).map((deck) => deck.guid))
+    const allowed = new Set(offered(state).filter((deck) => targetLanguages.includes(deck.targetLanguage)).map((deck) => deck.guid))
     selected = checked
-      ? [...new Set([...selected, ...state.availableDecks.filter((deck) => deck.targetLanguage === language && !state.installedDeckGuids.includes(deck.guid)).map((deck) => deck.guid)])]
+      ? [...new Set([...selected, ...offered(state).filter((deck) => deck.targetLanguage === language && !state.installedDeckGuids.includes(deck.guid)).map((deck) => deck.guid)])]
       : selected.filter((guid) => allowed.has(guid))
   }
 
@@ -74,7 +85,7 @@
 
   async function finish() {
     const started = await job.start(
-      () => api.completeOnboarding({ operationId, nativeLanguage: 'pl', targetLanguages, dailyGoal, deckGuids: selected }),
+      () => api.completeOnboarding({ operationId, nativeLanguage, targetLanguages, dailyGoal, deckGuids: selected }),
       (finished) => {
         if (finished.status !== 'succeeded') return
         queries.clear()
@@ -89,7 +100,7 @@
 <Screen title={i18n.t('routes.onboarding')} back={fromSettings}>
   <QueryView query={onboarding}>
     {#snippet ready(state)}
-      {@const available = state.availableDecks.filter((deck) => targetLanguages.includes(deck.targetLanguage))}
+      {@const available = offered(state).filter((deck) => targetLanguages.includes(deck.targetLanguage))}
       <p class="welcome">{i18n.t('onboarding.welcome')}</p>
       <ol class="steps" aria-label={i18n.t('onboarding.progress')}>
         {#each ONBOARDING_STEPS as item, position (item)}
@@ -106,15 +117,20 @@
 
         {#if step === 'nativeLanguage'}
           <p>{i18n.t('onboarding.native.body')}</p>
-          <label class="choice">
-            <input type="radio" name="{ids}-native" checked />
-            {i18n.t('settings.nativeLanguages.pl')}
-          </label>
+          <fieldset class="group">
+            <legend class="visually-hidden">{i18n.t('onboarding.steps.nativeLanguage')}</legend>
+            {#each NATIVE_LANGUAGES as language (language)}
+              <label class="choice">
+                <input type="radio" name="{ids}-native" checked={nativeLanguage === language} onchange={() => chooseNative(language, state)} />
+                {i18n.t(`settings.nativeLanguages.${language}`)}
+              </label>
+            {/each}
+          </fieldset>
           <p class="muted hint">{i18n.t('onboarding.native.hint')}</p>
         {:else if step === 'targetLanguage'}
           <fieldset class="group">
             <legend>{i18n.t('onboarding.target.body')}</legend>
-            {#each TARGETS as language (language)}
+            {#each targetsFor(nativeLanguage) as language (language)}
               <label class="choice">
                 <input type="checkbox" checked={targetLanguages.includes(language)} onchange={(event) => toggleLanguage(language, state, event.currentTarget.checked)} />
                 {i18n.t(`deck.targetLanguages.${language}`)}
@@ -165,7 +181,7 @@
           {#if selected.length === 0}<p class="muted hint">{i18n.t('onboarding.decks.none')}</p>{/if}
         {:else}
           <dl class="summary">
-            <div><dt>{i18n.t('onboarding.steps.nativeLanguage')}</dt><dd>{i18n.t('settings.nativeLanguages.pl')}</dd></div>
+            <div><dt>{i18n.t('onboarding.steps.nativeLanguage')}</dt><dd>{i18n.t(`settings.nativeLanguages.${nativeLanguage}`)}</dd></div>
             <div><dt>{i18n.t('onboarding.steps.targetLanguage')}</dt><dd>{targetLanguages.map((language) => i18n.t(`deck.targetLanguages.${language}`)).join(', ')}</dd></div>
             <div><dt>{i18n.t('onboarding.steps.goal')}</dt><dd>{i18n.t('onboarding.goal.option', { count: dailyGoal })}</dd></div>
             <div><dt>{i18n.t('onboarding.steps.decks')}</dt><dd>{i18n.t('onboarding.ready.decks', { count: selected.length })}</dd></div>

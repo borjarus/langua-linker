@@ -506,6 +506,90 @@ fn note_content_edits_are_transactional_and_bundled_edits_are_kept() {
 // ---------------------------------------------------------------- decks and presets
 
 #[test]
+fn decks_keep_a_daily_limit_and_a_weight_and_nest_three_levels_deep() {
+    let (db, rng) = (db(), rng());
+    let group = create_deck(&db, &rng, "group", "Angielski A", None);
+    let a1 = create_deck(&db, &rng, "a1", "Angielski A1", Some(group));
+    let part = create_deck(&db, &rng, "part", "Część 1", Some(a1));
+
+    let deck_version = |id: DeckId| {
+        write(&db, move |tx| management::deck_overview(tx, id, now(), &[]))
+            .unwrap()
+            .deck
+            .deck
+    };
+    let before = deck_version(a1);
+    assert_eq!((before.daily_limit, before.weight), (None, 5));
+    let patch = DeckPatch {
+        daily_limit: Some(Some(40)),
+        weight: Some(8),
+        ..DeckPatch::default()
+    };
+    let version = before.version;
+    write(&db, move |tx| {
+        management::update_deck(tx, "limit", a1, version, &patch, now())
+    })
+    .unwrap();
+    let after = deck_version(a1);
+    assert_eq!((after.daily_limit, after.weight), (Some(40), 8));
+
+    for (op, patch, field) in [
+        (
+            "zero",
+            DeckPatch {
+                daily_limit: Some(Some(0)),
+                ..DeckPatch::default()
+            },
+            "dailyLimit",
+        ),
+        (
+            "heavy",
+            DeckPatch {
+                weight: Some(11),
+                ..DeckPatch::default()
+            },
+            "weight",
+        ),
+    ] {
+        let version = deck_version(a1).version;
+        let error = write(&db, move |tx| {
+            management::update_deck(tx, op, a1, version, &patch, now())
+        })
+        .unwrap_err();
+        match error {
+            AppError::Validation(error) => assert_eq!(error.field, field),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    // A fourth level is refused, on creation and on a move.
+    let rng2 = rng.clone();
+    let input = CreateDeck {
+        operation_id: "deep".into(),
+        name: "Za głęboko".into(),
+        parent_id: Some(part),
+        target_language: TargetLanguage::En,
+        deck_type: DeckType::Linguistic,
+    };
+    let error = write(&db, move |tx| {
+        management::create_deck(tx, rng2.as_ref(), &input, now())
+    })
+    .unwrap_err();
+    assert_eq!(validation_reason(error), "tooDeep");
+    let other = create_deck(&db, &rng, "other", "Inna", None);
+    let version = deck_version(group).version;
+    let move_group = DeckPatch {
+        parent_id: Some(Some(other)),
+        ..DeckPatch::default()
+    };
+    let error = write(&db, move |tx| {
+        management::update_deck(tx, "move", group, version, &move_group, now())
+    })
+    .unwrap_err();
+    assert_eq!(validation_reason(error), "tooDeep");
+}
+
+#[test]
 fn the_deck_hierarchy_refuses_cycles_and_deletes_whole_subtrees() {
     let (db, rng) = (db(), rng());
     let root = create_deck(&db, &rng, "root", "Niemiecki", None);

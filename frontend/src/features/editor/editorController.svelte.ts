@@ -15,6 +15,7 @@ import type {
 } from '../../api/types'
 import { isSentenceNoteType } from '../../api/types'
 import { newOperationId } from '../../services/operationId'
+import { initialNoteType, readLastNote, saveLastNote } from './editorPrefs'
 
 export type FieldProblem = 'required' | 'tooLong'
 /** What saving does to a card template of an existing note. */
@@ -170,8 +171,11 @@ export class EditorController {
       }))
       this.#expectedVersion = details.note.version
     } else {
-      this.deckId = data.decks.some((deck) => deck.id === defaultDeckId) ? (defaultDeckId as Id) : (data.decks[0]?.id ?? '')
-      this.noteTypeKind = 'Basic'
+      // The deck the screen was opened for, else the deck of the last new note, else the first.
+      const lastDeck = readLastNote().deckId
+      const known = (id: Id | null): id is Id => id !== null && data.decks.some((deck) => deck.id === id)
+      this.deckId = known(defaultDeckId) ? defaultDeckId : known(lastDeck) ? lastDeck : (data.decks[0]?.id ?? '')
+      this.noteTypeKind = initialNoteType(data.noteTypes.map((type) => type.kind))
       this.front = ''
       this.back = ''
       this.tags = []
@@ -280,6 +284,7 @@ export class EditorController {
           : this.isNew ? [] : null,
       })
       this.#pendingOperationId = this.#operationId()
+      if (this.isNew) saveLastNote(this.deckId, this.noteTypeKind)
       this.details = saved
       this.#expectedVersion = saved.note.version
       this.manualAssociation = ''

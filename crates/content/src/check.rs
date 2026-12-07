@@ -316,6 +316,14 @@ pub fn check_manifest(
             format!("unsupported L2 {}", manifest.target_language),
         );
     }
+    if manifest.native_language == manifest.target_language {
+        issues.error(
+            "language.same",
+            file,
+            None,
+            format!("L1 and L2 are both {}", manifest.native_language),
+        );
+    }
     if parse_deck_type(&manifest.deck_type).is_none() {
         issues.error(
             "deck.type",
@@ -495,8 +503,8 @@ fn check_sections(manifest: &DeckManifest, file: &str, issues: &mut Issues) {
     }
 }
 
-/// UI languages other than the content's native language that texts may be translated into.
-const TRANSLATION_LANGUAGES: [&str; 1] = ["en"];
+/// UI languages that texts may be translated into (the app shows the one of its UI language).
+const TRANSLATION_LANGUAGES: [&str; 2] = ["en", "pl"];
 
 /// Text that ends up on a card: NFC, trimmed, no control characters or markup.
 fn check_text(

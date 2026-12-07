@@ -174,6 +174,13 @@ pub struct ContentWarningDto {
 pub enum NativeLanguage {
     #[serde(rename = "pl")]
     Pl,
+    /// Since 1.13.
+    #[serde(rename = "en")]
+    En,
+    #[serde(rename = "de")]
+    De,
+    #[serde(rename = "es")]
+    Es,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -184,6 +191,9 @@ pub enum TargetLanguage {
     En,
     #[serde(rename = "es")]
     Es,
+    /// Since 1.13.
+    #[serde(rename = "pl")]
+    Pl,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -245,10 +255,25 @@ pub struct DeckSummaryDto {
     /// words still serve as link targets); its `counts` are then zero.
     #[serde(default = "in_study_default")]
     pub in_study: bool,
+    /// Since 1.13: most cards (new and review together) a day from the deck and its subdecks;
+    /// `null` = only the preset limits.
+    #[serde(default)]
+    pub daily_limit: Option<u32>,
+    /// Since 1.13: the deck's share (1–10) of the cards in a session over its parent.
+    #[serde(default = "weight_default")]
+    pub weight: u8,
 }
 
 const fn in_study_default() -> bool {
     true
+}
+
+const fn native_default() -> NativeLanguage {
+    NativeLanguage::Pl
+}
+
+const fn weight_default() -> u8 {
+    5
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -294,6 +319,9 @@ pub struct BundledDeckDto {
     pub guid: String,
     pub name: String,
     pub description: String,
+    /// Since 1.13: the language the deck explains in (onboarding offers the learner's).
+    #[serde(default = "native_default")]
+    pub native_language: NativeLanguage,
     pub target_language: TargetLanguage,
     pub deck_type: DeckType,
     pub note_count: u32,
@@ -1218,6 +1246,18 @@ pub struct DeckPatchDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub in_study: Option<bool>,
+    /// Since 1.13: the deck's daily card limit (1–9999); `null` removes it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "double_option"
+    )]
+    #[ts(optional, as = "Option<Option<u32>>")]
+    pub daily_limit: Option<Option<u32>>,
+    /// Since 1.13: the deck's weight (1–10) in a session over its parent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub weight: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

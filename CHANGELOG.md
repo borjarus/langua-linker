@@ -4,6 +4,23 @@ All notable changes to LanguaLinker. Versions follow `X.Y.Z` / `X.Y.Z-(alpha|bet
 
 ## [Unreleased]
 
+## [0.6.0-beta.1] — 2026-12-07
+
+GitHub pre-release for testers, like 0.5.4-beta.1: not for store upload. No content update; progress stays. The app now ships the on-device association engine in local builds too.
+
+### Added
+- Your language can be English, German or Spanish besides Polish (Settings → Languages, and the first setup). Polish can be learned as a target language. New decks and generated associations follow your language; the decks you have keep theirs. Ready-made A1 decks for English, German and Spanish speakers (German, English, Spanish and Polish, words and sentences) come as deck archives (.7z) to import on the "Import & export" screen; they have no associations yet: generate them with AI.
+- A daily card limit per deck (Deck settings → "Cards a day at most"): new and review cards together, from the deck and its subdecks, on top of the preset limits.
+- Parent decks with weights: a new deck can be created inside another one (for example "English A" holding "English A1" and "English A2"), and each subdeck has a weight from 1 to 10. Studying the parent deck takes cards from every subdeck in proportion to the weights. Decks nest at most 3 levels deep.
+- Settings → "Note type of a new card": the type a new card starts with, or the one used last. A new card also opens in the deck of the last card you added.
+
+### Changed
+- Adding a card: the note type is folded to the chosen type (tap to change), associations and grammar tips start collapsed, and the smaller Save / Save and add next / Cancel buttons stay at the bottom of the screen, so you can save from anywhere.
+- Settings no longer list Licences and attributions (still under About), the component gallery or the native diagnostics.
+
+### Fixed
+- The on-device association model (Bielik) is offered under AI settings again in builds made on the release PC: they now include the llama.cpp engine.
+
 ## [0.5.4-beta.1] — 2026-12-02
 
 GitHub pre-release for testers, like 0.5.3-beta.1: not for store upload. No content update; progress stays.

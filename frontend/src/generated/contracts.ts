@@ -88,9 +88,9 @@ export type ContentWarningDto = { code: ContentWarningCode, deckGuid: string, no
  */
 field: string | null, };
 
-export type NativeLanguage = "pl";
+export type NativeLanguage = "pl" | "en" | "de" | "es";
 
-export type TargetLanguage = "de" | "en" | "es";
+export type TargetLanguage = "de" | "en" | "es" | "pl";
 
 export type DeckType = "Simple" | "TextWithAssociations" | "Linguistic";
 
@@ -114,7 +114,16 @@ level: string | null,
  * Since 1.7: `false` for a reference deck kept out of study sessions and due counts (its
  * words still serve as link targets); its `counts` are then zero.
  */
-inStudy: boolean, };
+inStudy: boolean, 
+/**
+ * Since 1.13: most cards (new and review together) a day from the deck and its subdecks;
+ * `null` = only the preset limits.
+ */
+dailyLimit: number | null, 
+/**
+ * Since 1.13: the deck's share (1–10) of the cards in a session over its parent.
+ */
+weight: number, };
 
 export type ResumableStatus = "active" | "paused";
 
@@ -134,7 +143,11 @@ nextDueAt: string | null, generatedAt: string,
  */
 freeToday: boolean, };
 
-export type BundledDeckDto = { guid: string, name: string, description: string, targetLanguage: TargetLanguage, deckType: DeckType, noteCount: number, cardCount: number, level: string, };
+export type BundledDeckDto = { guid: string, name: string, description: string, 
+/**
+ * Since 1.13: the language the deck explains in (onboarding offers the learner's).
+ */
+nativeLanguage: NativeLanguage, targetLanguage: TargetLanguage, deckType: DeckType, noteCount: number, cardCount: number, level: string, };
 
 export type OnboardingStep = "nativeLanguage" | "targetLanguage" | "goal" | "decks" | "ready";
 
@@ -448,7 +461,15 @@ parentId?: string | null, deckType?: DeckType, presetId?: string,
 /**
  * Since 1.7: takes the deck in or out of study sessions.
  */
-inStudy?: boolean, };
+inStudy?: boolean, 
+/**
+ * Since 1.13: the deck's daily card limit (1–9999); `null` removes it.
+ */
+dailyLimit?: number | null, 
+/**
+ * Since 1.13: the deck's weight (1–10) in a session over its parent.
+ */
+weight?: number, };
 
 export type UpdateDeckInput = { operationId: string, deckId: string, expectedVersion: number, patch: DeckPatchDto, };
 
@@ -907,7 +928,11 @@ freeDates: Array<string>, ttsEnabled: boolean,
  */
 ttsRate: number, ai: AiSettingsDto, telemetryOptIn: boolean, backup: BackupSettingsDto, version: number, };
 
-export type SettingsPatch = { uiLanguage?: UiLanguage, defaultTargetLanguage?: TargetLanguage, theme?: ThemePreference, dailyGoal?: number, timeZone?: string, dayCutoffHour?: number, defaultPresetId?: string, 
+export type SettingsPatch = { uiLanguage?: UiLanguage, 
+/**
+ * Since 1.13: the learner's native language (new decks and the deck catalogue follow it).
+ */
+nativeLanguage?: NativeLanguage, defaultTargetLanguage?: TargetLanguage, theme?: ThemePreference, dailyGoal?: number, timeZone?: string, dayCutoffHour?: number, defaultPresetId?: string, 
 /**
  * `null` turns the reminder off.
  */

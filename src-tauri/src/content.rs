@@ -79,6 +79,7 @@ pub fn target_language(language: deck::TargetLanguage) -> TargetLanguage {
         deck::TargetLanguage::De => TargetLanguage::De,
         deck::TargetLanguage::En => TargetLanguage::En,
         deck::TargetLanguage::Es => TargetLanguage::Es,
+        deck::TargetLanguage::Pl => TargetLanguage::Pl,
     }
 }
 
@@ -87,12 +88,25 @@ pub fn domain_target_language(language: TargetLanguage) -> deck::TargetLanguage 
         TargetLanguage::De => deck::TargetLanguage::De,
         TargetLanguage::En => deck::TargetLanguage::En,
         TargetLanguage::Es => deck::TargetLanguage::Es,
+        TargetLanguage::Pl => deck::TargetLanguage::Pl,
     }
 }
 
-fn native_language(language: deck::NativeLanguage) -> NativeLanguage {
+pub fn native_language(language: deck::NativeLanguage) -> NativeLanguage {
     match language {
         deck::NativeLanguage::Pl => NativeLanguage::Pl,
+        deck::NativeLanguage::En => NativeLanguage::En,
+        deck::NativeLanguage::De => NativeLanguage::De,
+        deck::NativeLanguage::Es => NativeLanguage::Es,
+    }
+}
+
+pub fn domain_native_language(language: NativeLanguage) -> deck::NativeLanguage {
+    match language {
+        NativeLanguage::Pl => deck::NativeLanguage::Pl,
+        NativeLanguage::En => deck::NativeLanguage::En,
+        NativeLanguage::De => deck::NativeLanguage::De,
+        NativeLanguage::Es => deck::NativeLanguage::Es,
     }
 }
 
@@ -133,6 +147,7 @@ pub fn onboarding_dto(state: OnboardingState) -> OnboardingStateDto {
                 guid: deck.guid,
                 name: deck.name,
                 description: deck.description,
+                native_language: native_language(deck.native_language),
                 target_language: target_language(deck.target_language),
                 deck_type: deck_type(deck.deck_type),
                 note_count: deck.note_count,
@@ -182,6 +197,8 @@ pub fn dashboard_dto(dashboard: Dashboard) -> DashboardDto {
                 version: clamp(item.deck.version),
                 level: item.deck.level,
                 in_study: item.deck.in_study,
+                daily_limit: item.deck.daily_limit,
+                weight: item.deck.weight,
             })
             .collect(),
         streak_days: dashboard.streak_days,

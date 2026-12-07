@@ -9,6 +9,11 @@
 //! - "Done today" is computed from committed, valid review logs: introduced new cards count
 //!   against the new limit, reviews of review cards against the review limit. Learning steps are
 //!   never limited.
+//! - A deck's optional total limit caps new and review cards together, over the same path.
+//! - Decks share the room of the deck above them by weight (1–10): candidates are merged branch
+//!   by branch in proportion to the weights before the limits admit them, so a session over a
+//!   parent deck takes e.g. twice as many cards from a subdeck of weight 6 as from one of 3.
+//!   Cards of the parent deck itself count as a branch of the default weight.
 //! - Each card appears once (it has one deck), so "all decks" needs no further dedupe.
 //! - With sibling burying on, at most one card of a note is gathered per day.
 //! - Order: intraday learning cards due now; then reviews (by due) mixed evenly with new cards (by
@@ -50,7 +55,14 @@ pub struct DeckNode {
     pub limits: DailyLimits,
     /// The deck's preset buries siblings.
     pub bury_siblings: bool,
+    /// Most new and review cards together today (the deck's own limit), `None` = no cap.
+    pub total: Option<u32>,
+    /// Share among the sibling decks (1–10).
+    pub weight: u8,
 }
+
+/// Weight of the cards a parent deck holds itself, next to its subdecks.
+const OWN_CARDS_WEIGHT: u8 = crate::validation::DEFAULT_DECK_WEIGHT;
 
 /// Committed ratings today of cards in one deck (not its subdecks).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -64,6 +76,9 @@ pub struct DoneToday {
 pub struct LimitTree {
     parent: HashMap<DeckId, Option<DeckId>>,
     remaining: HashMap<DeckId, DailyLimits>,
+    /// Remaining total (new + review) room; absent = no total limit.
+    total: HashMap<DeckId, u32>,
+    weight: HashMap<DeckId, u8>,
     bury: HashMap<DeckId, bool>,
     scope: Option<DeckId>,
 }
@@ -105,9 +120,19 @@ impl LimitTree {
                 )
             })
             .collect();
+        let total = decks
+            .iter()
+            .filter_map(|deck| {
+                let done = subtree_done.get(&deck.id).copied().unwrap_or_default();
+                deck.total
+                    .map(|limit| (deck.id, limit.saturating_sub(done.new + done.review)))
+            })
+            .collect();
         Self {
             parent,
             remaining,
+            total,
+            weight: decks.iter().map(|deck| (deck.id, deck.weight)).collect(),
             bury: decks
                 .iter()
                 .map(|deck| (deck.id, deck.bury_siblings))
@@ -150,7 +175,7 @@ impl LimitTree {
         let Some(path) = self.path(deck) else {
             return DailyLimits::default();
         };
-        path.iter().map(|id| self.remaining[id]).fold(
+        path.iter().map(|id| self.limits_of(*id)).fold(
             DailyLimits {
                 new: u32::MAX,
                 review: u32::MAX,
@@ -160,6 +185,87 @@ impl LimitTree {
                 review: room.review.min(limits.review),
             },
         )
+    }
+
+    /// A deck's remaining room, the total limit included.
+    fn limits_of(&self, deck: DeckId) -> DailyLimits {
+        let limits = self.remaining[&deck];
+        match self.total.get(&deck) {
+            Some(total) => DailyLimits {
+                new: limits.new.min(*total),
+                review: limits.review.min(*total),
+            },
+            None => limits,
+        }
+    }
+
+    /// Orders `cards` so that each level of the tree below the scope shares them by weight,
+    /// keeping the order of the cards within each deck.
+    pub fn weighted_order(&self, cards: &[Candidate]) -> Vec<Candidate> {
+        let items: Vec<(Vec<DeckId>, Candidate)> = cards
+            .iter()
+            .filter_map(|card| {
+                let mut path = self.path(card.deck_id)?;
+                path.reverse();
+                Some((path, *card))
+            })
+            .collect();
+        // With a studied deck, level 0 is that deck; with all decks, level 0 are the roots.
+        let level = usize::from(self.scope.is_some());
+        self.merge(items, level)
+    }
+
+    fn merge(&self, items: Vec<(Vec<DeckId>, Candidate)>, level: usize) -> Vec<Candidate> {
+        // Branch per deck at `level`; `None` = cards of the deck one level up itself.
+        let mut groups: Vec<(Option<DeckId>, Vec<(Vec<DeckId>, Candidate)>)> = Vec::new();
+        for item in items {
+            let key = item.0.get(level).copied();
+            match groups.iter_mut().find(|(known, _)| *known == key) {
+                Some((_, group)) => group.push(item),
+                None => groups.push((key, vec![item])),
+            }
+        }
+        let mut streams: Vec<(u8, std::collections::VecDeque<Candidate>)> = groups
+            .into_iter()
+            .map(|(key, group)| {
+                let weight = key.map_or(OWN_CARDS_WEIGHT, |deck| {
+                    self.weight.get(&deck).copied().unwrap_or(OWN_CARDS_WEIGHT)
+                });
+                let cards = match key {
+                    Some(_) if level < crate::validation::MAX_DECK_DEPTH * 4 => {
+                        self.merge(group, level + 1)
+                    }
+                    _ => group.into_iter().map(|(_, card)| card).collect(),
+                };
+                (weight.max(1), cards.into())
+            })
+            .collect();
+        if streams.len() == 1 {
+            return streams
+                .pop()
+                .map(|(_, cards)| cards.into())
+                .unwrap_or_default();
+        }
+        // Smooth weighted round robin: the stream furthest behind its share goes next.
+        let mut taken = vec![0u64; streams.len()];
+        let mut out = Vec::new();
+        loop {
+            let next = streams
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, cards))| !cards.is_empty())
+                .min_by(|(a, (wa, _)), (b, (wb, _))| {
+                    // (taken + 1) / weight, compared without division.
+                    ((taken[*a] + 1) * u64::from(*wb)).cmp(&((taken[*b] + 1) * u64::from(*wa)))
+                })
+                .map(|(index, _)| index);
+            let Some(index) = next else { break };
+            taken[index] += 1;
+            if let Some(card) = streams[index].1.pop_front() {
+                out.push(card);
+            }
+        }
+        out
     }
 
     fn take(&mut self, deck: DeckId, new: bool) -> bool {
@@ -173,6 +279,9 @@ impl LimitTree {
                 limits.new -= 1;
             } else {
                 limits.review -= 1;
+            }
+            if let Some(total) = self.total.get_mut(&id) {
+                *total = total.saturating_sub(1);
             }
         }
         true
@@ -190,7 +299,7 @@ impl LimitTree {
                 .parent
                 .iter()
                 .filter(|(_, parent)| parent.is_none())
-                .map(|(id, _)| self.remaining[id])
+                .map(|(id, _)| self.limits_of(*id))
                 .fold(DailyLimits::default(), |sum, limits| DailyLimits {
                     new: sum.new.saturating_add(limits.new),
                     review: sum.review.saturating_add(limits.review),
@@ -272,8 +381,8 @@ impl QueuePlan {
             gathered.insert(card.note_id);
             true
         };
-        let reviews = candidates
-            .reviews
+        let reviews = tree
+            .weighted_order(&candidates.reviews)
             .iter()
             .filter(|card| admit(card, false, &mut tree))
             .copied()
@@ -281,7 +390,7 @@ impl QueuePlan {
         // New cards: one direction after the other, each stream keeping its own order. A card
         // refused (sibling or limit) passes the turn to the next card of the same stream.
         let mut streams: Vec<(u32, std::collections::VecDeque<Candidate>)> = Vec::new();
-        for card in &candidates.news {
+        for card in &tree.weighted_order(&candidates.news) {
             match streams
                 .iter_mut()
                 .find(|(ordinal, _)| *ordinal == card.template_ordinal)
@@ -405,6 +514,8 @@ mod tests {
             parent: parent.map(DeckId),
             limits: DailyLimits { new, review },
             bury_siblings: false,
+            total: None,
+            weight: 5,
         }
     }
 
@@ -438,6 +549,91 @@ mod tests {
             .collect();
         let tree = LimitTree::new(decks, &done, scope.map(DeckId));
         QueuePlan::build(c, tree, &HashSet::new(), TimestampMs(500_000))
+    }
+
+    #[test]
+    fn a_total_limit_caps_new_and_review_cards_together() {
+        let mut parent = node(1, None, 10, 10);
+        parent.total = Some(5);
+        let decks = [parent, node(2, Some(1), 10, 10)];
+        let candidates = Candidates {
+            reviews: (1..=4).map(|id| card(id, 2, Some(100))).collect(),
+            news: (11..=14).map(|id| card(id, 2, None)).collect(),
+            ..Candidates::default()
+        };
+        // Two cards of the deck were already answered today.
+        let queue = plan(&decks, &[(2, 1, 1)], Some(1), candidates);
+        assert_eq!(queue.reviews.len() + queue.news.len(), 3);
+        assert_eq!(queue.reviews.len(), 3);
+    }
+
+    #[test]
+    fn subdecks_share_the_parent_room_by_weight() {
+        let mut heavy = node(2, Some(1), 100, 100);
+        heavy.weight = 6;
+        let mut light = node(3, Some(1), 100, 100);
+        light.weight = 3;
+        let decks = [node(1, None, 9, 100), heavy, light];
+        let mut news: Vec<Candidate> = (1..=20).map(|id| card(id, 3, None)).collect();
+        news.extend((21..=40).map(|id| card(id, 2, None)));
+        let candidates = Candidates {
+            news,
+            ..Candidates::default()
+        };
+        let queue = plan(&decks, &[], Some(1), candidates);
+        let from = |deck: i64| {
+            queue
+                .news
+                .iter()
+                .filter(|c| c.deck_id == DeckId(deck))
+                .count()
+        };
+        assert_eq!((from(2), from(3)), (6, 3));
+        // Each deck keeps its own order.
+        let light_ids: Vec<i64> = queue
+            .news
+            .iter()
+            .filter(|c| c.deck_id == DeckId(3))
+            .map(|c| c.card_id.0)
+            .collect();
+        assert_eq!(light_ids, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn weights_apply_on_every_level() {
+        // 1 → {2 (w 5) → {4 (w 9), 5 (w 1)}, 3 (w 5)}
+        let mut four = node(4, Some(2), 100, 100);
+        four.weight = 9;
+        let mut five = node(5, Some(2), 100, 100);
+        five.weight = 1;
+        let decks = [
+            node(1, None, 20, 100),
+            node(2, Some(1), 100, 100),
+            node(3, Some(1), 100, 100),
+            four,
+            five,
+        ];
+        let mut news: Vec<Candidate> = (1..=30).map(|id| card(id, 5, None)).collect();
+        news.extend((31..=60).map(|id| card(id, 4, None)));
+        news.extend((61..=90).map(|id| card(id, 3, None)));
+        let queue = plan(
+            &decks,
+            &[],
+            Some(1),
+            Candidates {
+                news,
+                ..Candidates::default()
+            },
+        );
+        let from = |deck: i64| {
+            queue
+                .news
+                .iter()
+                .filter(|c| c.deck_id == DeckId(deck))
+                .count()
+        };
+        assert_eq!(from(3), 10);
+        assert_eq!((from(4), from(5)), (9, 1));
     }
 
     #[test]
