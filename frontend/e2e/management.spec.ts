@@ -29,6 +29,7 @@ async function openCard(page: Page, query: string) {
 test('editor → card details → edit → browser bulk tag', async ({ page }) => {
   test.setTimeout(90_000)
   await openWithPreferences(page, '/editor?deckId=4', { language: 'en', theme: 'light', textScale: 'normal' })
+  await page.getByRole('button', { name: new RegExp(t.editor.noteTypeChange) }).click()
   await page.getByRole('radio', { name: /^Basic and reversed/ }).check()
   await page.getByRole('textbox', { name: fill(t.editor.front, { language: 'English' }) }).fill('good night')
   await page.getByRole('textbox', { name: t.editor.back }).fill('dobranoc')

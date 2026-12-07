@@ -28,7 +28,9 @@ export interface LayoutProblem {
 /**
  * Diff rule 4: no clipped control, no overlapping controls, no horizontal page scroll.
  * `scope` (e.g. `[role="dialog"]`) checks only the controls of an open modal: the page behind it
- * is inert, so its controls overlapping the dialog is expected.
+ * is inert, so its controls overlapping the dialog is expected. A control in a sticky or fixed bar
+ * (the editor's save bar) covers the content scrolling beneath it by design, so only controls that
+ * are both pinned or both in the flow are compared.
  */
 export async function layoutProblems(page: Page, scope?: string): Promise<LayoutProblem[]> {
   return page.evaluate((scope) => {
@@ -44,6 +46,13 @@ export async function layoutProblems(page: Page, scope?: string): Promise<Layout
     const visible = (el: Element) => {
       const rect = el.getBoundingClientRect()
       return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== 'hidden'
+    }
+    const pinned = (el: Element) => {
+      for (let node: Element | null = el; node; node = node.parentElement) {
+        const position = getComputedStyle(node).position
+        if (position === 'sticky' || position === 'fixed') return true
+      }
+      return false
     }
     const CONTROLS = 'button, a[href], input, select, textarea, [role="button"]'
     // The virtual list scrolls its own content (allowed by rule 4); its rows are not page controls.
@@ -75,6 +84,7 @@ export async function layoutProblems(page: Page, scope?: string): Promise<Layout
           const a = rects[i]!
           const b = rects[j]!
           if (a.el.contains(b.el) || b.el.contains(a.el)) continue
+          if (pinned(a.el) !== pinned(b.el)) continue
           const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left)
           const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
           if (overlapX > 1 && overlapY > 1) problems.push({ kind: 'overlap', detail: `${describe(a.el)} × ${describe(b.el)}` })

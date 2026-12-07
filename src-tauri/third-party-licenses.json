@@ -1730,7 +1730,7 @@
  },
  {
   "name": "serde_json",
-  "version": "1.0.151",
+  "version": "1.0.157",
   "license": "MIT OR Apache-2.0",
   "url": "https://github.com/serde-rs/json",
   "source": "cargo"

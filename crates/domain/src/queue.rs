@@ -83,6 +83,9 @@ pub struct LimitTree {
     scope: Option<DeckId>,
 }
 
+/// A card with the deck path from the scope down to its own deck.
+type PathedCard = (Vec<DeckId>, Candidate);
+
 impl LimitTree {
     /// `scope` is the studied deck (`None` = all decks). Decks missing from `decks` are ignored.
     pub fn new(
@@ -202,7 +205,7 @@ impl LimitTree {
     /// Orders `cards` so that each level of the tree below the scope shares them by weight,
     /// keeping the order of the cards within each deck.
     pub fn weighted_order(&self, cards: &[Candidate]) -> Vec<Candidate> {
-        let items: Vec<(Vec<DeckId>, Candidate)> = cards
+        let items: Vec<PathedCard> = cards
             .iter()
             .filter_map(|card| {
                 let mut path = self.path(card.deck_id)?;
@@ -215,9 +218,9 @@ impl LimitTree {
         self.merge(items, level)
     }
 
-    fn merge(&self, items: Vec<(Vec<DeckId>, Candidate)>, level: usize) -> Vec<Candidate> {
+    fn merge(&self, items: Vec<PathedCard>, level: usize) -> Vec<Candidate> {
         // Branch per deck at `level`; `None` = cards of the deck one level up itself.
-        let mut groups: Vec<(Option<DeckId>, Vec<(Vec<DeckId>, Candidate)>)> = Vec::new();
+        let mut groups: Vec<(Option<DeckId>, Vec<PathedCard>)> = Vec::new();
         for item in items {
             let key = item.0.get(level).copied();
             match groups.iter_mut().find(|(known, _)| *known == key) {
