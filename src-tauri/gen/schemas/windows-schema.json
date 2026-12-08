@@ -2259,6 +2259,12 @@
           "markdownDescription": "Enables the delete_note command without any pre-configured scope."
         },
         {
+          "description": "Enables the delete_preset command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-preset",
+          "markdownDescription": "Enables the delete_preset command without any pre-configured scope."
+        },
+        {
           "description": "Enables the download_ai_model command without any pre-configured scope.",
           "type": "string",
           "const": "allow-download-ai-model",
@@ -2701,6 +2707,12 @@
           "type": "string",
           "const": "deny-delete-note",
           "markdownDescription": "Denies the delete_note command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the delete_preset command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-preset",
+          "markdownDescription": "Denies the delete_preset command without any pre-configured scope."
         },
         {
           "description": "Denies the download_ai_model command without any pre-configured scope.",

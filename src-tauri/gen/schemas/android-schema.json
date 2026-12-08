@@ -2241,6 +2241,12 @@
           "markdownDescription": "Enables the delete_ai_model command without any pre-configured scope."
         },
         {
+          "description": "Enables the delete_backup command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-backup",
+          "markdownDescription": "Enables the delete_backup command without any pre-configured scope."
+        },
+        {
           "description": "Enables the delete_deck command without any pre-configured scope.",
           "type": "string",
           "const": "allow-delete-deck",
@@ -2251,6 +2257,12 @@
           "type": "string",
           "const": "allow-delete-note",
           "markdownDescription": "Enables the delete_note command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the delete_preset command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-preset",
+          "markdownDescription": "Enables the delete_preset command without any pre-configured scope."
         },
         {
           "description": "Enables the download_ai_model command without any pre-configured scope.",
@@ -2679,6 +2691,12 @@
           "markdownDescription": "Denies the delete_ai_model command without any pre-configured scope."
         },
         {
+          "description": "Denies the delete_backup command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-backup",
+          "markdownDescription": "Denies the delete_backup command without any pre-configured scope."
+        },
+        {
           "description": "Denies the delete_deck command without any pre-configured scope.",
           "type": "string",
           "const": "deny-delete-deck",
@@ -2689,6 +2707,12 @@
           "type": "string",
           "const": "deny-delete-note",
           "markdownDescription": "Denies the delete_note command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the delete_preset command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-preset",
+          "markdownDescription": "Denies the delete_preset command without any pre-configured scope."
         },
         {
           "description": "Denies the download_ai_model command without any pre-configured scope.",
