@@ -98,6 +98,8 @@ import {
   type ReviewResultDto,
   type SaveNoteInput,
   type SavePresetInput,
+  type DeletePresetInput,
+  type DeletePresetResultDto,
   type SearchInput,
   type SearchWordsInput,
   type SessionCardDto,
@@ -1116,6 +1118,27 @@ export class MockAppApi implements AppApi {
       if (preset.version !== input.expectedVersion) fail('VERSION_CONFLICT', { currentVersion: preset.version })
       Object.assign(preset, config, { name, version: preset.version + 1 })
       return this.#presetDto(preset)
+    })
+  }
+
+  deletePreset(input: DeletePresetInput) {
+    return this.#mutate('deletePreset', input.operationId, ['decks'], (): DeletePresetResultDto => {
+      const preset = this.#preset(input.presetId)
+      if (preset.version !== input.expectedVersion) fail('VERSION_CONFLICT', { currentVersion: preset.version })
+      if (preset.builtIn) fail('VALIDATION_FAILED', { field: 'presetId', reason: 'builtIn' })
+      this.#presets = this.#presets.filter((item) => item.id !== preset.id)
+      const fallback =
+        this.#presets.find((item) => item.id === this.#settings.defaultPresetId) ??
+        this.#presets.find((item) => item.builtIn) ??
+        fail('NOT_FOUND', { entity: 'preset' })
+      let movedDecks = 0
+      for (const deck of this.#collection.decks) {
+        if (deck.presetId !== preset.id) continue
+        deck.presetId = fallback.id
+        deck.version += 1
+        movedDecks += 1
+      }
+      return { movedDecks }
     })
   }
 

@@ -4,6 +4,15 @@ All notable changes to LanguaLinker. Versions follow `X.Y.Z` / `X.Y.Z-(alpha|bet
 
 ## [Unreleased]
 
+### Added
+- Options presets can be duplicated and deleted from the preset picker (Deck → Options preset). Decks using a deleted preset switch to the default preset; the built-in preset cannot be deleted. Contract 1.14 (`deletePreset`).
+- An Edit button on the study card opens the note in the editor (it was only in the More actions menu).
+- `scripts/build.ps1`: one command for the Android APK and the desktop app (see the script's help).
+
+### Changed
+- Study-free days also move reviews already scheduled: marking a day free moves its reviews to the nearest study day, and on a free day the reviews still due (overdue ones too) spread over the next study days instead of waiting as a backlog.
+- Deck archives (.7z) name their languages in the MANIFEST (`nativeLanguage`, `targetLanguage`, after the file list); the import checks that every deck matches them. Archives exported from this version cannot be imported by 0.6.0-beta.1 and older.
+
 ## [0.6.0-beta.1] — 2026-12-07
 
 GitHub pre-release for testers, like 0.5.4-beta.1: not for store upload. No content update; progress stays. The app now ships the on-device association engine in local builds too.

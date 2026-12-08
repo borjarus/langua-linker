@@ -130,7 +130,7 @@ pub fn dashboard(
     pending: &[String],
 ) -> AppResult<Dashboard> {
     let moment = study::study_moment(tx, now)?;
-    study::unbury_expired(tx, &moment)?;
+    study::start_of_day(tx, &moment)?;
     let decks = tx.active_decks()?;
     // Decks studied in sessions first, reference-only decks after them; each group by name (the
     // repository order).

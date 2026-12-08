@@ -1323,6 +1323,22 @@ pub struct SavePresetInput {
     pub config: PresetConfigDto,
 }
 
+/// Deletes a preset the user made (1.14); decks using it move to the default preset.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeletePresetInput {
+    pub operation_id: String,
+    pub preset_id: String,
+    pub expected_version: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeletePresetResultDto {
+    /// Decks that used the preset and now use the default one.
+    pub moved_decks: u32,
+}
+
 // ---------------------------------------------------------------- Phase 18: FSRS optimizer (1.5)
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -2032,6 +2048,8 @@ pub fn typescript() -> String {
         StartOptimizerInput::decl(&cfg),
         OptimizerRunActionInput::decl(&cfg),
         SavePresetInput::decl(&cfg),
+        DeletePresetInput::decl(&cfg),
+        DeletePresetResultDto::decl(&cfg),
         NoteDto::decl(&cfg),
         ReviewLogDto::decl(&cfg),
         RetrievabilityDto::decl(&cfg),

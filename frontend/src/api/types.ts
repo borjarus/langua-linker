@@ -118,6 +118,8 @@ import type {
   PresetConfigDto,
   PresetDto,
   SavePresetInput,
+  DeletePresetInput,
+  DeletePresetResultDto,
   GetOptimizerInput,
   OptimizerDatasetDto,
   OptimizerRunStatus,
@@ -298,6 +300,8 @@ export type {
   PresetConfigDto,
   PresetDto,
   SavePresetInput,
+  DeletePresetInput,
+  DeletePresetResultDto,
   GetOptimizerInput,
   OptimizerDatasetDto,
   OptimizerRunStatus,
@@ -394,7 +398,7 @@ export type {
   ExportLossDto,
 }
 
-export const API_VERSION = '1.13'
+export const API_VERSION = '1.14'
 
 /** Equal sets of members: guards runtime lists against the Rust enums. */
 type SameMembers<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false

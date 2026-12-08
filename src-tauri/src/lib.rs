@@ -148,6 +148,7 @@ fn configure<R: Runtime>(
         manage::delete_deck,
         manage::list_presets,
         manage::save_preset,
+        manage::delete_preset,
         optimizer::get_optimizer,
         optimizer::start_optimizer,
         optimizer::apply_optimizer_run,
@@ -940,6 +941,13 @@ mod tests {
         let gone =
             invoke(&window, "get_deck", serde_json::json!({ "input": deck_id })).unwrap_err();
         assert_eq!(error_code(gone), ErrorCode::Deleted);
+        let removed = call(
+            "delete_preset",
+            serde_json::json!({ "operationId": "dp1", "presetId": clone.id,
+            "expectedVersion": clone.version }),
+        )
+        .unwrap();
+        assert_eq!(removed, serde_json::json!({ "movedDecks": 0 }));
     }
 
     /// A mock app over a collection file in `dir`, opened as the real app opens it.

@@ -488,6 +488,27 @@ impl DeckConfigRepository for SqliteRepos<'_> {
             .ok_or(AppError::NotFound { entity: "preset" })
     }
 
+    fn soft_delete_config(
+        &mut self,
+        id: DeckConfigId,
+        expected_version: i64,
+        at: TimestampMs,
+    ) -> AppResult<()> {
+        let changed = self
+            .tx
+            .execute(
+                "UPDATE deck_config SET deleted_at = ?1, updated_at = ?1, usn = ?2,
+                     version = version + 1
+                 WHERE id = ?3 AND version = ?4 AND deleted_at IS NULL",
+                params![at.0, LOCAL_USN, id.0, expected_version],
+            )
+            .map_err(map_sqlite)?;
+        if changed == 0 {
+            return Err(self.version_failure("deck_config", "preset", id.0));
+        }
+        Ok(())
+    }
+
     fn update_config(&mut self, config: &DeckConfig, at: TimestampMs) -> AppResult<DeckConfig> {
         let name = langualinker_domain::validation::required_text(
             "name",

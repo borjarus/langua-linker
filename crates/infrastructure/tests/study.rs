@@ -1080,3 +1080,70 @@ fn scope_counts_only_covers_the_chosen_deck_tree() {
     assert_eq!(scope(&db, Some(second), NOON).new, 3);
     assert_eq!(scope(&db, None, NOON).new, 5, "all decks together");
 }
+
+// ---------------------------------------------------------------- study-free days
+
+/// Makes a card a review card due at `due`.
+fn schedule_review(db: &Arc<SqliteDatabase>, id: CardId, due: i64) {
+    write(db, move |tx| {
+        let mut card = tx.card(id)?.unwrap();
+        card.state = CardState::Review;
+        card.queue = QueueState::Review;
+        card.due_at = Some(TimestampMs(due));
+        tx.update_card(&card, TimestampMs(NOON))?;
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn reviews_move_off_study_free_days_and_a_free_day_backlog_spreads_after_it() {
+    use langualinker_application::settings::{self, SettingsChange};
+    let db = db();
+    let deck = default_deck(&db);
+    // NOON is Monday 2026-03-02; days start at 04:00 UTC.
+    let day = |offset: i64| NOON - 8 * 60 * MINUTE + offset * DAY;
+    let sunday_card = note(&db, 1, deck, NoteTypeKind::Basic)[0];
+    let tuesday_card = note(&db, 2, deck, NoteTypeKind::Basic)[0];
+    let overdue_card = note(&db, 3, deck, NoteTypeKind::Basic)[0];
+    let saturday_card = note(&db, 4, deck, NoteTypeKind::Basic)[0];
+    schedule_review(&db, sunday_card, day(6));
+    schedule_review(&db, tuesday_card, day(1));
+    schedule_review(&db, overdue_card, day(-2));
+    schedule_review(&db, saturday_card, day(5));
+
+    // Sundays become free on a Monday: the review due next Sunday moves to Saturday.
+    let version = read(&db, |tx| settings::read(tx)).doc.version;
+    let effects = write(&db, move |tx| {
+        settings::update(
+            tx,
+            version,
+            SettingsChange {
+                free_weekdays: Some(vec![7]),
+                ..SettingsChange::default()
+            },
+            TimestampMs(NOON),
+        )
+    })
+    .unwrap();
+    assert!(effects.free_days_changed);
+    assert_eq!(effects.moved_reviews, 1);
+    assert_eq!(card(&db, sunday_card).due_at, Some(TimestampMs(day(5))));
+    assert_eq!(card(&db, tuesday_card).due_at, Some(TimestampMs(day(1))));
+    assert_eq!(
+        card(&db, overdue_card).due_at,
+        Some(TimestampMs(day(-2))),
+        "Monday is not free: the backlog stays"
+    );
+
+    // On Sunday nothing is due: the four reviews left undone by then move to Monday, Tuesday
+    // and Wednesday, most overdue first.
+    let sunday = NOON + 6 * DAY;
+    let counts = due(&db, Some(deck), sunday);
+    assert_eq!(counts.review, 0);
+    assert_eq!(card(&db, overdue_card).due_at, Some(TimestampMs(day(7))));
+    assert_eq!(card(&db, tuesday_card).due_at, Some(TimestampMs(day(7))));
+    assert_eq!(card(&db, sunday_card).due_at, Some(TimestampMs(day(8))));
+    assert_eq!(card(&db, saturday_card).due_at, Some(TimestampMs(day(9))));
+    assert_eq!(due(&db, Some(deck), sunday + DAY).review, 2);
+}

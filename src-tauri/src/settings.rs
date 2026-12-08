@@ -528,8 +528,13 @@ pub async fn update_settings<R: Runtime>(
                 CollectionScope::Stats,
             ]);
         } else if effects.free_days_changed {
-            // The dashboard shows today's free day and the streak skips free days.
-            scopes.extend([CollectionScope::Decks, CollectionScope::Stats]);
+            // The dashboard shows today's free day and the streak skips free days; reviews due
+            // on a free day moved off it.
+            scopes.extend([
+                CollectionScope::Decks,
+                CollectionScope::Cards,
+                CollectionScope::Stats,
+            ]);
         }
         emit(collection, &scopes, collection.clock.now());
         // Opting out deletes the collected metrics at once (Phase 16).

@@ -269,6 +269,8 @@ pub struct SettingsEffects {
     pub calendar_changed: bool,
     /// Study-free days changed: the dashboard and the streak read them.
     pub free_days_changed: bool,
+    /// Reviews moved off study-free days by the change.
+    pub moved_reviews: u32,
 }
 
 impl SettingsDoc {
@@ -606,6 +608,12 @@ pub fn update(
 
     doc.version += 1;
     store_doc(tx, &doc, at)?;
+    if effects.free_days_changed || effects.calendar_changed {
+        // Reviews already scheduled for a day that is now free move off it.
+        let moment = crate::study::study_moment(tx, at)?;
+        effects.moved_reviews =
+            crate::study::move_reviews_off_free_days(tx, &moment, &doc.free_days(), true)?;
+    }
     Ok(effects)
 }
 

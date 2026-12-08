@@ -18,6 +18,7 @@
     "allow-delete-deck",
     "allow-list-presets",
     "allow-save-preset",
+    "allow-delete-preset",
     "allow-get-optimizer",
     "allow-start-optimizer",
     "allow-apply-optimizer-run",

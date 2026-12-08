@@ -82,6 +82,7 @@ export function createTauriAppApi(invokeFn: InvokeFn = invoke, listenFn: ListenF
     deleteDeck: call('deleteDeck'),
     listPresets: call('listPresets'),
     savePreset: call('savePreset'),
+    deletePreset: call('deletePreset'),
     getOptimizer: call('getOptimizer'),
     startOptimizer: call('startOptimizer'),
     applyOptimizerRun: call('applyOptimizerRun'),

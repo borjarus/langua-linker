@@ -71,6 +71,7 @@ pub const IMPLEMENTED: &[&str] = &[
     "delete_deck",
     "list_presets",
     "save_preset",
+    "delete_preset",
     "get_optimizer",
     "get_grammar",
     "start_optimizer",

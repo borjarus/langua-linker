@@ -58,6 +58,7 @@ export const OPERATIONS = {
   deleteDeck: op({ kind: 'mutation', command: 'delete_deck', errors: ['VERSION_CONFLICT', 'NOT_FOUND', 'DB_BUSY'], emits: ['collection_changed'], permission: 'none', screens: ['deck'], backendPhase: 11 }),
   listPresets: op({ kind: 'query', command: 'list_presets', errors: ['DB_BUSY'], emits: [], permission: 'none', screens: ['deck', 'settings'], backendPhase: 11 }),
   savePreset: op({ kind: 'mutation', command: 'save_preset', errors: ['VALIDATION_FAILED', 'VERSION_CONFLICT', 'NOT_FOUND', 'DB_BUSY'], emits: ['collection_changed'], permission: 'none', screens: ['deck'], backendPhase: 11 }),
+  deletePreset: op({ kind: 'mutation', command: 'delete_preset', errors: ['VALIDATION_FAILED', 'VERSION_CONFLICT', 'NOT_FOUND', 'DB_BUSY'], emits: ['collection_changed'], permission: 'none', screens: ['deck'], backendPhase: 11 }),
   getOptimizer: op({ kind: 'query', command: 'get_optimizer', errors: ['NOT_FOUND', 'DB_BUSY'], emits: [], permission: 'none', screens: ['optimizer'], backendPhase: 18 }),
   startOptimizer: op({ kind: 'job', command: 'start_optimizer', errors: ['VALIDATION_FAILED', 'NOT_FOUND', 'DB_BUSY', 'CANCELLED'], emits: ['job_progress'], permission: 'none', screens: ['optimizer'], backendPhase: 18 }),
   applyOptimizerRun: op({ kind: 'mutation', command: 'apply_optimizer_run', errors: ['VALIDATION_FAILED', 'VERSION_CONFLICT', 'NOT_FOUND', 'DB_BUSY'], emits: ['collection_changed'], permission: 'none', screens: ['optimizer'], backendPhase: 18 }),

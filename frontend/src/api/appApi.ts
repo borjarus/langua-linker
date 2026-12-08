@@ -64,6 +64,8 @@ import type {
   ReviewResultDto,
   SaveNoteInput,
   SavePresetInput,
+  DeletePresetInput,
+  DeletePresetResultDto,
   SearchInput,
   SearchWordsInput,
   SessionSummaryDto,
@@ -110,6 +112,8 @@ export interface AppApi {
   listPresets(): Promise<PresetDto[]>
   /** Creates (also clones) or updates a preset; a change applies to every dependent deck. */
   savePreset(input: SavePresetInput): Promise<PresetDto>
+  /** Deletes a preset the user made (1.14); decks using it move to the default preset. */
+  deletePreset(input: DeletePresetInput): Promise<DeletePresetResultDto>
   /** Optimizer state of a preset: usable history, running job, earlier runs (Phase 18). */
   getOptimizer(input: GetOptimizerInput): Promise<OptimizerDto>
   /** Job `optimize`: trains on the device; the preset stays unchanged until a run is applied. */

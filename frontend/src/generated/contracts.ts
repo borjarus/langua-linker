@@ -631,6 +631,14 @@ export type SavePresetInput = { operationId: string,
  */
 presetId: string | null, expectedVersion: number | null, name: string, config: PresetConfigDto, };
 
+export type DeletePresetInput = { operationId: string, presetId: string, expectedVersion: number, };
+
+export type DeletePresetResultDto = { 
+/**
+ * Decks that used the preset and now use the default one.
+ */
+movedDecks: number, };
+
 export type NoteDto = { id: string, guid: string, noteTypeKind: NoteTypeKind, front: string, back: string, tags: Array<string>, version: number, createdAt: string, updatedAt: string, };
 
 export type ReviewLogDto = { id: string, reviewedAt: string, rating: Rating, stateBefore: CardState, intervalSeconds: number, };

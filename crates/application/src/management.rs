@@ -50,6 +50,7 @@ const OP_CREATE_DECK: &str = "createDeck";
 const OP_UPDATE_DECK: &str = "updateDeck";
 const OP_DELETE_DECK: &str = "deleteDeck";
 const OP_SAVE_PRESET: &str = "savePreset";
+const OP_DELETE_PRESET: &str = "deletePreset";
 const OP_SAVE_NOTE: &str = "saveNote";
 const OP_DELETE_NOTE: &str = "deleteNote";
 const OP_NOTE_CONTENT: &str = "updateNoteContent";
@@ -182,7 +183,7 @@ pub fn deck_overview(
 ) -> AppResult<DeckOverview> {
     let deck = active_deck(tx, deck_id)?;
     let moment = study::study_moment(tx, now)?;
-    study::unbury_expired(tx, &moment)?;
+    study::start_of_day(tx, &moment)?;
     let decks = tx.active_decks()?;
     let ids = subtree(&decks, deck.id);
     let mut rows = dashboard::summaries(tx, &moment, &decks, &ids, pending)?;
@@ -512,6 +513,44 @@ pub fn save_preset(
         now,
     )?;
     find(tx, saved.id)
+}
+
+/// DeletePreset: removes a preset at the version the screen showed. Decks using it move to the
+/// collection's default preset (the built-in one when the deleted preset was the default). The
+/// built-in preset cannot be deleted. Returns how many decks moved.
+pub fn delete_preset(
+    tx: &mut dyn Repositories,
+    operation_id: &str,
+    preset_id: DeckConfigId,
+    expected_version: i64,
+    now: TimestampMs,
+) -> AppResult<u32> {
+    if learning::replayed(tx, operation_id, OP_DELETE_PRESET)? {
+        return tx
+            .recorded_operation(operation_id)?
+            .and_then(|recorded| recorded.result_json.parse().ok())
+            .ok_or_else(|| AppError::Internal("recorded preset deletion unreadable".into()));
+    }
+    let config = tx
+        .config(preset_id)?
+        .filter(|config| config.deleted_at.is_none())
+        .ok_or(AppError::NotFound { entity: "preset" })?;
+    check_version("preset", config.version, expected_version)?;
+    if config.built_in {
+        return Err(ValidationError::new("presetId", "builtIn").into());
+    }
+    tx.soft_delete_config(preset_id, expected_version, now)?;
+    let fallback = crate::settings::default_preset(tx)?;
+    let mut moved = 0u32;
+    for mut deck in tx.active_decks()? {
+        if deck.config_id == preset_id {
+            deck.config_id = fallback;
+            tx.update_deck(&deck, now)?;
+            moved += 1;
+        }
+    }
+    learning::record(tx, operation_id, OP_DELETE_PRESET, moved.to_string(), now)?;
+    Ok(moved)
 }
 
 // ---------------------------------------------------------------- note details

@@ -784,6 +784,35 @@ fn presets_are_created_cloned_and_updated_at_their_version() {
     })
     .unwrap_err();
     assert_eq!(validation_reason(error), "notFound");
+
+    // Deleting the preset moves its deck to the default one; the built-in preset stays.
+    let error = write(&db, move |tx| {
+        management::delete_preset(tx, "d0", preset, 1, now())
+    })
+    .unwrap_err();
+    assert!(
+        matches!(error, AppError::VersionConflict { .. }),
+        "{error:?}"
+    );
+    let moved = write(&db, move |tx| {
+        management::delete_preset(tx, "d1", preset, 2, now())
+    })
+    .unwrap();
+    assert_eq!(moved, 1);
+    let again = write(&db, move |tx| {
+        management::delete_preset(tx, "d1", preset, 2, now())
+    })
+    .unwrap();
+    assert_eq!(again, 1, "a retried operation returns the first result");
+    let listed = read(&db, management::presets);
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].1, 1, "the deck uses the built-in preset");
+    let built_in = listed[0].0.clone();
+    let error = write(&db, move |tx| {
+        management::delete_preset(tx, "d2", built_in.id, built_in.version, now())
+    })
+    .unwrap_err();
+    assert_eq!(validation_reason(error), "builtIn");
 }
 
 // ---------------------------------------------------------------- browser

@@ -473,6 +473,30 @@ impl SchedulerQueries for SqliteRepos<'_> {
             .and_then(Iterator::collect)
             .map_err(map_sqlite)
     }
+
+    fn scheduled_reviews(
+        &mut self,
+        from: TimestampMs,
+        until: Option<TimestampMs>,
+    ) -> AppResult<Vec<(CardId, TimestampMs)>> {
+        let mut statement = self
+            .tx
+            .prepare_cached(&format!(
+                "SELECT id, due_at FROM cards
+                 WHERE queue IN ({}, {}) AND due_at >= ?1 AND (?2 IS NULL OR due_at < ?2)
+                   AND deleted_at IS NULL AND archived_at IS NULL
+                 ORDER BY due_at, id",
+                QueueState::Review.db_code(),
+                QueueState::DayLearn.db_code(),
+            ))
+            .map_err(map_sqlite)?;
+        statement
+            .query_map(params![from.0, until.map(|until| until.0)], |row| {
+                Ok((CardId(row.get(0)?), TimestampMs(row.get(1)?)))
+            })
+            .and_then(Iterator::collect)
+            .map_err(map_sqlite)
+    }
 }
 
 #[cfg(test)]

@@ -8,8 +8,14 @@
 //! ├── de_sentences_a1.ndjson
 //! ├── de_words_a1.json
 //! └── de_words_a1.ndjson
+//!
+//! nativeLanguage: pl
+//! targetLanguage: de
 //! ```
 //!
+//! The `key: value` lines after the tree (2026-12-07) name the languages of the archive's decks;
+//! they are written when all decks share them and, when present, must match every deck manifest.
+//! Archives without them stay valid.
 //! The app imports them on the Transfer screen and writes them when a deck is exported in the
 //! `deck` format; `content-pack sets` cuts the bundled content into one archive per language.
 //! Decks are imported in dependency order (word decks before the sentence decks linking to them);
@@ -52,7 +58,33 @@ pub fn is_archive(bytes: &[u8]) -> bool {
     bytes.starts_with(SIGNATURE)
 }
 
-/// The `MANIFEST` text for these file names (sorted by byte value, like `tree` in the C locale).
+/// `MANIFEST` key for the language of the translation side of every deck in the archive.
+pub const NATIVE_LANGUAGE_KEY: &str = "nativeLanguage";
+/// `MANIFEST` key for the language every deck in the archive teaches.
+pub const TARGET_LANGUAGE_KEY: &str = "targetLanguage";
+
+/// What a `MANIFEST` says: the files of its tree and the languages listed after it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ManifestInfo {
+    pub names: Vec<String>,
+    pub native_language: Option<String>,
+    pub target_language: Option<String>,
+}
+
+/// The `MANIFEST` text for these file names (sorted by byte value, like `tree` in the C locale),
+/// followed by the languages when given (`(native, target)`).
+pub fn manifest_text(names: &[&str], languages: Option<(&str, &str)>) -> String {
+    let mut text = tree(names);
+    if let Some((native, target)) = languages {
+        text.push_str(&format!(
+            "\n{NATIVE_LANGUAGE_KEY}: {native}\n{TARGET_LANGUAGE_KEY}: {target}\n"
+        ));
+    }
+    text
+}
+
+/// The `MANIFEST` tree alone for these file names (sorted by byte value, like `tree` in the C
+/// locale).
 pub fn tree(names: &[&str]) -> String {
     let mut sorted: Vec<&str> = names.to_vec();
     sorted.sort_unstable();
@@ -71,9 +103,17 @@ pub fn tree(names: &[&str]) -> String {
     text
 }
 
-/// File names listed by a `MANIFEST` tree; `None` when it is not a flat tree. Blank lines and the
-/// `N directories, M files` summary that `tree` prints are ignored.
+/// File names listed by a `MANIFEST` tree; `None` when it is not a flat tree (see
+/// [`parse_manifest`]).
 pub fn parse_tree(text: &str) -> Option<Vec<String>> {
+    parse_manifest(text).map(|info| info.names)
+}
+
+/// Reads a `MANIFEST`: `.`, the flat tree, then optional `key: value` lines. Blank lines and the
+/// `N directories, M files` summary that `tree` prints are ignored. `None` when the tree is not
+/// flat, a tree line follows the keys, a key repeats or a language is not a plain code; keys this
+/// version does not know are skipped, so later versions can add some.
+pub fn parse_manifest(text: &str) -> Option<ManifestInfo> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut lines = text
         .lines()
@@ -82,28 +122,79 @@ pub fn parse_tree(text: &str) -> Option<Vec<String>> {
     if lines.next()? != "." {
         return None;
     }
-    let mut names = Vec::new();
+    let mut info = ManifestInfo::default();
+    let mut keys = HashSet::new();
     for line in lines {
         if line.contains(" directories, ") || line.contains(" directory, ") {
             continue;
         }
-        let name = line
+        if let Some(name) = line
             .strip_prefix("├── ")
-            .or_else(|| line.strip_prefix("└── "))?;
-        if !is_plain_file_name(name) {
+            .or_else(|| line.strip_prefix("└── "))
+        {
+            if !keys.is_empty() || !is_plain_file_name(name) {
+                return None;
+            }
+            info.names.push(name.to_owned());
+            continue;
+        }
+        let (key, value) = line.split_once(": ")?;
+        let value = value.trim();
+        if key.is_empty()
+            || !key.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            || !keys.insert(key.to_owned())
+        {
             return None;
         }
-        names.push(name.to_owned());
+        let language = match key {
+            NATIVE_LANGUAGE_KEY => &mut info.native_language,
+            TARGET_LANGUAGE_KEY => &mut info.target_language,
+            _ => continue,
+        };
+        if value.is_empty()
+            || value.len() > 16
+            || !value
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        {
+            return None;
+        }
+        *language = Some(value.to_owned());
     }
-    Some(names)
+    Some(info)
+}
+
+/// The languages every deck manifest among `files` shares, `(native, target)`; `None` when there
+/// is no readable manifest or they differ.
+fn shared_languages(files: &BTreeMap<String, Vec<u8>>) -> Option<(String, String)> {
+    let mut shared: Option<(String, String)> = None;
+    for (name, bytes) in files {
+        if !name.ends_with(".json") {
+            continue;
+        }
+        let manifest = serde_json::from_slice::<DeckManifest>(bytes).ok()?;
+        let languages = (manifest.native_language, manifest.target_language);
+        match &shared {
+            Some(current) if *current != languages => return None,
+            Some(_) => {}
+            None => shared = Some(languages),
+        }
+    }
+    shared
 }
 
 /// Packs deck files (`<stem>.json`, `<stem>.ndjson`) into an unencrypted archive and adds the
-/// `MANIFEST`. LZMA2, file order by name.
+/// `MANIFEST`, with the languages when all decks share them. LZMA2, file order by name.
 pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> io::Result<Vec<u8>> {
     let mut names: Vec<&str> = files.keys().map(String::as_str).collect();
     names.push(MANIFEST_FILE);
-    let manifest = tree(&names);
+    let languages = shared_languages(files);
+    let manifest = manifest_text(
+        &names,
+        languages
+            .as_ref()
+            .map(|(native, target)| (native.as_str(), target.as_str())),
+    );
     let mut all: BTreeMap<&str, &[u8]> = files
         .iter()
         .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
@@ -195,10 +286,10 @@ impl DeckSet {
             );
             return Err(issues);
         };
-        let listed = std::str::from_utf8(manifest)
-            .ok()
-            .and_then(parse_tree)
-            .map(|names| names.into_iter().collect::<HashSet<_>>());
+        let info = std::str::from_utf8(manifest).ok().and_then(parse_manifest);
+        let listed = info
+            .as_ref()
+            .map(|info| info.names.iter().cloned().collect::<HashSet<_>>());
         let present: HashSet<String> = files.keys().cloned().collect();
         match listed {
             None => issues.error(
@@ -254,6 +345,29 @@ impl DeckSet {
                         );
                     }
                     notes_files.insert(manifest.notes_file.clone());
+                    if let Some(info) = &info {
+                        for (key, listed, own) in [
+                            (
+                                NATIVE_LANGUAGE_KEY,
+                                &info.native_language,
+                                &manifest.native_language,
+                            ),
+                            (
+                                TARGET_LANGUAGE_KEY,
+                                &info.target_language,
+                                &manifest.target_language,
+                            ),
+                        ] {
+                            if let Some(listed) = listed.as_ref().filter(|listed| *listed != own) {
+                                issues.error(
+                                    "set.manifest",
+                                    name,
+                                    None,
+                                    format!("MANIFEST says {key} {listed}, the deck has {own}"),
+                                );
+                            }
+                        }
+                    }
                     decks.push(manifest);
                 }
                 Err(error) => {
@@ -505,12 +619,35 @@ mod tests {
     }
 
     #[test]
+    fn manifest_languages_follow_the_tree() {
+        let text = manifest_text(&["MANIFEST", "a.json"], Some(("en", "pl")));
+        assert_eq!(
+            text,
+            ".\n├── MANIFEST\n└── a.json\n\nnativeLanguage: en\ntargetLanguage: pl\n"
+        );
+        let info = parse_manifest(&text).unwrap();
+        assert_eq!(info.names, ["MANIFEST", "a.json"]);
+        assert_eq!(info.native_language.as_deref(), Some("en"));
+        assert_eq!(info.target_language.as_deref(), Some("pl"));
+        // Unknown keys are skipped; repeated keys, tree lines after keys and bad values are not.
+        assert!(parse_manifest(".\n└── a.json\nlevel: A1\n").is_some());
+        assert!(
+            parse_manifest(".\n└── a.json\nnativeLanguage: en\nnativeLanguage: de\n").is_none()
+        );
+        assert!(parse_manifest(".\nnativeLanguage: en\n└── a.json\n").is_none());
+        assert!(parse_manifest(".\n└── a.json\nnativeLanguage: e n\n").is_none());
+        assert!(parse_manifest(".\n└── a.json\nnative language: en\n").is_none());
+    }
+
+    #[test]
     fn packed_set_is_plain_ordered_and_valid() {
         let bytes = pack(&sample()).unwrap();
         assert!(is_archive(&bytes));
         // Not encrypted: file names are readable in the archive header.
         let set = DeckSet::parse(&bytes).unwrap().unwrap();
         assert_eq!(set.names()[0], MANIFEST_FILE);
+        let manifest = std::str::from_utf8(set.file(MANIFEST_FILE).unwrap()).unwrap();
+        assert!(manifest.ends_with("\nnativeLanguage: pl\ntargetLanguage: de\n"));
         assert_eq!(
             set.decks
                 .iter()
@@ -535,6 +672,28 @@ mod tests {
         let mut files = sample();
         files.remove(MANIFEST_FILE);
         assert!(DeckSet::from_files(files).is_err());
+    }
+
+    #[test]
+    fn manifest_languages_must_match_the_decks() {
+        let mut files = sample();
+        let names: Vec<String> = files.keys().cloned().collect();
+        let mut names: Vec<&str> = names.iter().map(String::as_str).collect();
+        names.push(MANIFEST_FILE);
+        files.insert(
+            MANIFEST_FILE.into(),
+            manifest_text(&names, Some(("pl", "de"))).into_bytes(),
+        );
+        assert!(DeckSet::from_files(files.clone()).is_ok());
+        files.insert(
+            MANIFEST_FILE.into(),
+            manifest_text(&names, Some(("en", "de"))).into_bytes(),
+        );
+        let issues = DeckSet::from_files(files.clone()).unwrap_err();
+        assert_eq!(issues.first_error().unwrap().code, "set.manifest");
+        // Without the keys the archive stays valid (archives written before 2026-12-07).
+        files.insert(MANIFEST_FILE.into(), tree(&names).into_bytes());
+        assert!(DeckSet::from_files(files).is_ok());
     }
 
     #[test]

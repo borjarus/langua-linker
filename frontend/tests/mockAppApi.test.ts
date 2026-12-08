@@ -300,6 +300,15 @@ describe('MockAppApi content management', () => {
     const deck = await api.getDeck('4')
     const moved = await api.updateDeck({ operationId: 'p5', deckId: '4', expectedVersion: deck.deck.version, patch: { presetId: clone.id } })
     expect(moved).toMatchObject({ presetId: clone.id, presetName: 'Intensywny', presetDependentDecks: 1 })
+
+    // Deleting the clone moves its deck back to the default preset; the built-in one stays.
+    const current = (await api.listPresets()).find((item) => item.id === clone.id)
+    if (!current) throw new Error('clone listed')
+    await expect(api.deletePreset({ operationId: 'p6', presetId: clone.id, expectedVersion: 99 })).rejects.toMatchObject({ dto: { code: 'VERSION_CONFLICT' } })
+    expect(await api.deletePreset({ operationId: 'p7', presetId: clone.id, expectedVersion: current.version })).toEqual({ movedDecks: 1 })
+    expect((await api.getDeck('4')).presetId).toBe(preset.id)
+    expect((await api.listPresets()).some((item) => item.id === clone.id)).toBe(false)
+    await expect(api.deletePreset({ operationId: 'p8', presetId: preset.id, expectedVersion: preset.version })).rejects.toMatchObject({ dto: { code: 'VALIDATION_FAILED', details: { reason: 'builtIn' } } })
   })
 
   it('lists every subdeck, parents first, and offers each deck type with what it hides', async () => {

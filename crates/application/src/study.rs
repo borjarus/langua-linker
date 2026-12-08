@@ -16,7 +16,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use langualinker_domain::calendar::StudyCalendar;
+use langualinker_domain::calendar::{StudyCalendar, StudyDay};
 use langualinker_domain::card::{Card, CardState, QueueState};
 use langualinker_domain::deck::{Deck, DeckConfig, LeechAction, NewCardOrder};
 use langualinker_domain::free_days::FreeDays;
@@ -648,6 +648,62 @@ fn refresh(
     build_view(tx, session.clone(), current, &plan, reached, moment)
 }
 
+/// Day upkeep before counts or a queue are read: expired burials return to their queues and, on
+/// a study-free day, the reviews due by its end move to the next study days.
+pub fn start_of_day(tx: &mut dyn Repositories, moment: &StudyMoment) -> AppResult<()> {
+    unbury_expired(tx, moment)?;
+    let free = settings::free_days(tx)?;
+    move_reviews_off_free_days(tx, moment, &free, false)?;
+    Ok(())
+}
+
+/// Keeps scheduled reviews off study-free days. When today is free, every review and day-learning
+/// card due by its end (overdue ones included) moves to the next study days, most overdue first
+/// ([`FreeDays::backlog_days`]). With `future` (the free days just changed), reviews scheduled
+/// for a later free day also move to the nearest study day ([`FreeDays::moved_due_day`]).
+/// Intraday learning steps stay. Returns how many cards moved.
+pub fn move_reviews_off_free_days(
+    tx: &mut dyn Repositories,
+    moment: &StudyMoment,
+    free: &FreeDays,
+    future: bool,
+) -> AppResult<u32> {
+    if !free.moves_reviews() {
+        return Ok(0);
+    }
+    let mut moves: Vec<(CardId, StudyDay)> = Vec::new();
+    if free.is_free(moment.today) {
+        let backlog = tx.scheduled_reviews(TimestampMs(i64::MIN), Some(moment.day_end))?;
+        let days = free.backlog_days(moment.today, backlog.len());
+        moves.extend(backlog.iter().map(|(id, _)| *id).zip(days));
+    }
+    if future {
+        for (id, due) in tx.scheduled_reviews(moment.day_end, None)? {
+            let due_day = moment.calendar.day_of(due);
+            if let Some(day) = free.moved_due_day(moment.today, due_day) {
+                moves.push((id, day));
+            }
+        }
+    }
+    let mut moved = 0;
+    for (id, day) in moves {
+        let Some(mut card) = tx.card(id)? else {
+            continue;
+        };
+        let due = moment.calendar.day_start(day);
+        if card.due_at == Some(due) {
+            continue;
+        }
+        card.due_at = Some(due);
+        tx.update_card(&card, moment.now)?;
+        moved += 1;
+    }
+    if moved > 0 {
+        tracing::info!(moved, "reviews moved off study-free days");
+    }
+    Ok(moved)
+}
+
 /// Returns buried cards whose day has passed to their natural queue. Returns how many changed.
 pub fn unbury_expired(tx: &mut dyn Repositories, moment: &StudyMoment) -> AppResult<u32> {
     let mut changed = 0;
@@ -762,7 +818,7 @@ pub fn start_study(
         open.current_card_id = None;
         tx.update_session(&open, now)?;
     }
-    unbury_expired(tx, &moment)?;
+    start_of_day(tx, &moment)?;
     let mut session = tx.insert_session(
         &NewStudySession {
             deck_id: input.deck_id,
@@ -793,7 +849,7 @@ pub fn resume_study(tx: &mut dyn Repositories, now: TimestampMs) -> AppResult<Op
         return Ok(None);
     };
     let moment = study_moment(tx, now)?;
-    unbury_expired(tx, &moment)?;
+    start_of_day(tx, &moment)?;
     if session.status == SessionStatus::Paused {
         session.status = SessionStatus::Active;
         session.paused_at = None;
@@ -814,7 +870,7 @@ pub fn open_study(
         return study_view(tx, session_id, now);
     }
     let moment = study_moment(tx, now)?;
-    unbury_expired(tx, &moment)?;
+    start_of_day(tx, &moment)?;
     refresh(tx, &mut session, &moment, true)
 }
 
@@ -885,7 +941,7 @@ pub fn due_counts(
     now: TimestampMs,
 ) -> AppResult<QueueCounts> {
     let moment = study_moment(tx, now)?;
-    unbury_expired(tx, &moment)?;
+    start_of_day(tx, &moment)?;
     Ok(plan_for_scope(tx, deck, &moment)?.0.counts())
 }
 

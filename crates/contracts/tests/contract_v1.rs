@@ -452,8 +452,8 @@ fn event_samples_round_trip_through_their_rust_dtos() {
 fn phase11_outputs_round_trip_through_their_rust_dtos() {
     use langualinker_contracts::dto::{
         BulkPreviewDto, BulkResultDto, CardPageDto, DeckOverviewDto, DeleteDeckResultDto,
-        DeleteNoteResultDto, DuplicateCheckDto, EditorDataDto, NoteDetailsDto, PresetDto,
-        WordMatchDto,
+        DeleteNoteResultDto, DeletePresetResultDto, DuplicateCheckDto, EditorDataDto,
+        NoteDetailsDto, PresetDto, WordMatchDto,
     };
     assert!(round_trips::<DeckOverviewDto>("getDeck") >= 1);
     assert!(round_trips::<DeckOverviewDto>("createDeck") >= 1);
@@ -461,6 +461,7 @@ fn phase11_outputs_round_trip_through_their_rust_dtos() {
     assert!(round_trips::<DeleteDeckResultDto>("deleteDeck") >= 1);
     assert!(round_trips::<Vec<PresetDto>>("listPresets") >= 1);
     assert!(round_trips::<PresetDto>("savePreset") >= 1);
+    assert!(round_trips::<DeletePresetResultDto>("deletePreset") >= 1);
     assert!(round_trips::<NoteDetailsDto>("getNoteDetails") >= 1);
     assert!(round_trips::<EditorDataDto>("getEditorData") >= 1);
     assert!(round_trips::<DuplicateCheckDto>("checkDuplicate") >= 1);
@@ -477,8 +478,8 @@ fn phase11_outputs_round_trip_through_their_rust_dtos() {
 fn phase11_inputs_deserialize_into_their_rust_dtos() {
     use langualinker_contracts::dto::{
         BulkActionInput, BulkPreviewInput, CreateDeckInput, DeleteDeckInput, DeleteNoteInput,
-        DuplicateCheckInput, SaveNoteInput, SavePresetInput, SearchInput, SearchWordsInput,
-        UpdateDeckInput, UpdateNoteContentInput,
+        DeletePresetInput, DuplicateCheckInput, SaveNoteInput, SavePresetInput, SearchInput,
+        SearchWordsInput, UpdateDeckInput, UpdateNoteContentInput,
     };
     fn back<T: DeserializeOwned + Serialize>(input: &Value) -> Value {
         serde_json::to_value(serde_json::from_value::<T>(input.clone()).unwrap()).unwrap()
@@ -492,6 +493,7 @@ fn phase11_inputs_deserialize_into_their_rust_dtos() {
             Some("updateDeck") => back::<UpdateDeckInput>(input),
             Some("deleteDeck") => back::<DeleteDeckInput>(input),
             Some("savePreset") => back::<SavePresetInput>(input),
+            Some("deletePreset") => back::<DeletePresetInput>(input),
             Some("checkDuplicate") => back::<DuplicateCheckInput>(input),
             Some("saveNote") => back::<SaveNoteInput>(input),
             Some("deleteNote") => back::<DeleteNoteInput>(input),

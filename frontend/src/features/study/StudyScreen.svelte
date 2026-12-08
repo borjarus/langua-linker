@@ -295,6 +295,9 @@
               onclick={study.phase === 'question' ? undefined : () => jumpTo('grammar')}
             />
           {/if}
+          <button type="button" class="btn btn-ghost edit-card" disabled={study.busy} onclick={edit} aria-label={i18n.t('study.actions.edit')}>
+            <Icon name="edit" /><span class="edit-label">{i18n.t('study.actions.editShort')}</span>
+          </button>
         </div>
         <div class="front" tabindex="-1" bind:this={questionEl} lang={card.direction === 'forward' ? card.targetLanguage : 'pl'}>
           {#if card.capabilities.wordLinks && targetSide === 'front'}
@@ -444,5 +447,10 @@
 
   .paused h2 {
     font-size: var(--text-lg);
+  }
+
+  .edit-card {
+    margin-inline-start: auto;
+    min-height: var(--touch-target);
   }
 </style>

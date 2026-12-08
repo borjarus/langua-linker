@@ -51,6 +51,13 @@ pub trait DeckConfigRepository {
     /// The built-in preset seeded by the first migration.
     fn default_config(&mut self) -> AppResult<DeckConfig>;
     fn update_config(&mut self, config: &DeckConfig, at: TimestampMs) -> AppResult<DeckConfig>;
+    /// Soft-deletes a preset at the version the caller saw.
+    fn soft_delete_config(
+        &mut self,
+        id: DeckConfigId,
+        expected_version: i64,
+        at: TimestampMs,
+    ) -> AppResult<()>;
 }
 
 pub trait NoteTypeRepository {
@@ -498,6 +505,13 @@ pub trait SchedulerQueries {
     ) -> AppResult<Vec<Candidate>>;
     /// Buried cards whose day has passed (`buried_until` at or before `now`, or unset).
     fn expired_buried_cards(&mut self, now: TimestampMs) -> AppResult<Vec<CardId>>;
+    /// Review and day-learning cards (not deleted, archived, buried or suspended) due at or after
+    /// `from` and, with `until`, before it: id and due time, oldest first.
+    fn scheduled_reviews(
+        &mut self,
+        from: TimestampMs,
+        until: Option<TimestampMs>,
+    ) -> AppResult<Vec<(CardId, TimestampMs)>>;
 }
 
 /// Associations, tips and word links stored for a set of notes (deck type previews).

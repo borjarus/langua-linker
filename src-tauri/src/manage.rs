@@ -18,12 +18,12 @@ use langualinker_contracts::dto::{
     BulkAction, BulkActionInput, BulkPreviewDto, BulkPreviewInput, BulkResultDto, BulkSelection,
     CardDetailsDto, CardPageDto, CardRowDto, ContentState, CreateDeckInput, DeckCountsDto,
     DeckOverviewDto, DeckSummaryDto, DeckType, DeckTypeOptionDto, DeleteDeckInput,
-    DeleteDeckResultDto, DeleteNoteInput, DeleteNoteResultDto, DuplicateCheckDto,
-    DuplicateCheckInput, DuplicateNoteDto, EditorDataDto, EditorDeckOptionDto,
-    HiddenSectionCountsDto, NoteContentChange, NoteDetailsDto, NoteDto, NoteTemplateDto,
-    NoteTypeDto, NoteTypeKind, PresetConfigDto, PresetDto, Rating, RetrievabilityDto, ReviewLogDto,
-    SaveNoteInput, SavePresetInput, SearchInput, SearchWordsInput, SortDirection, SortKey,
-    UpdateDeckInput, UpdateNoteContentInput, WordMatchDto, WordMatchKind,
+    DeleteDeckResultDto, DeleteNoteInput, DeleteNoteResultDto, DeletePresetInput,
+    DeletePresetResultDto, DuplicateCheckDto, DuplicateCheckInput, DuplicateNoteDto, EditorDataDto,
+    EditorDeckOptionDto, HiddenSectionCountsDto, NoteContentChange, NoteDetailsDto, NoteDto,
+    NoteTemplateDto, NoteTypeDto, NoteTypeKind, PresetConfigDto, PresetDto, Rating,
+    RetrievabilityDto, ReviewLogDto, SaveNoteInput, SavePresetInput, SearchInput, SearchWordsInput,
+    SortDirection, SortKey, UpdateDeckInput, UpdateNoteContentInput, WordMatchDto, WordMatchKind,
 };
 use langualinker_domain::deck::{self, DeckConfig};
 use langualinker_domain::{
@@ -478,6 +478,37 @@ pub async fn save_preset(backend: State<'_, Backend>, input: Value) -> Result<Pr
         now,
     );
     Ok(preset_dto(preset))
+}
+
+#[tauri::command]
+pub async fn delete_preset(
+    backend: State<'_, Backend>,
+    input: Value,
+) -> Result<DeletePresetResultDto, ErrorDto> {
+    let input: DeletePresetInput = parse_input(input)?;
+    operation_id(&input.operation_id)?;
+    let preset = DeckConfigId(id("presetId", &input.preset_id)?);
+    let collection = backend.collection()?;
+    let (db, now) = (collection.db.clone(), collection.clock.now());
+    let moved_decks = blocking(move || {
+        db.write(move |tx| {
+            management::delete_preset(
+                tx,
+                &input.operation_id,
+                preset,
+                i64::from(input.expected_version),
+                now,
+            )
+        })
+        .map_err(app_error)
+    })
+    .await?;
+    emit(
+        collection,
+        &[CollectionScope::Decks, CollectionScope::Cards],
+        now,
+    );
+    Ok(DeletePresetResultDto { moved_decks })
 }
 
 // ---------------------------------------------------------------- details and editor

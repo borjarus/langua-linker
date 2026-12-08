@@ -221,7 +221,7 @@
       />
       <DeckTypeDialog open={dialog === 'type'} overview={data} onclose={() => (dialog = null)} onsave={(deckType) => saveType(data, deckType)} />
       {#if dialog === 'presets' && !editingPreset}
-        <PresetPicker currentId={data.presetId} onclose={() => (dialog = null)} onpick={(preset) => pickPreset(data, preset)} onedit={(preset) => (editingPreset = preset)} />
+        <PresetPicker currentId={data.presetId} onclose={() => (dialog = null)} onpick={(preset) => pickPreset(data, preset)} onedit={(preset) => (editingPreset = preset)} onchanged={() => void overview.refresh()} />
       {/if}
       {#if editingPreset}
         <PresetEditor preset={editingPreset} deckName={data.deck.name} onclose={() => (editingPreset = null)} onsaved={(preset, asNew) => presetSaved(data, preset, asNew)} />

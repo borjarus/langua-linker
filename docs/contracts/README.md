@@ -73,6 +73,11 @@ Phase 7 extends the Rust side per command: the DTO deserializes its frozen input
 - `collection_changed` after a committed rating/undo (`cards`, `stats`; undo also `notes`), card action (`cards`, `decks`; a delete also `notes`, `stats`), favorite or link choice (`notes`), and ending a session (`stats`).
 - Known deviation from checklist rule 3, fixed with the next minor version: `startStudy`, `getRatingPreview` and `rateCard` can answer `VALIDATION_FAILED` (paused or finished session, card outside the session, card not studyable) or `DELETED`; `setFavoriteAssociation` and `resolveWordLink` can answer `DELETED` for a deleted note.
 
+## Changes in v1.14 (Deleting presets, free-day backlog, 2026-12-08)
+
+- Minor (additive). New mutation `deletePreset` (`delete_preset`, `DeletePresetInput { operationId, presetId, expectedVersion }` → `DeletePresetResultDto { movedDecks }`). It soft-deletes a preset the user made; decks using it move to the collection's default preset (the built-in one when the deleted preset was the default). Errors: `NOT_FOUND`, `VERSION_CONFLICT`, `VALIDATION_FAILED { field: "presetId", reason: "builtIn" }`. Emits `collection_changed` `decks`, `cards`. Duplicating a preset stays `savePreset` with `presetId: null`.
+- Behaviour of study-free days (v1.11): changing them moves reviews already scheduled for a free day to the nearest study day (the same 1–3-day rule as new intervals). On a free day, every review and day-learning card due by its end, overdue ones included, moves to the next study days (spread over up to three of them, most overdue first) before counts or a queue are read, so the day after a free day starts without the free day's backlog piled on it. A change of free days now also emits `cards`.
+
 ## Changes in v1.13 (Native languages, deck limits and weights, 2026-12-07)
 
 - Minor (additive), with one documented deviation: `NativeLanguage` gains `en`, `de`, `es` and `TargetLanguage` gains `pl` — new members of output enums, accepted because frontend and backend ship as one app (as in v1.3 and v1.5).
