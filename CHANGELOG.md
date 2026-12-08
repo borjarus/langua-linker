@@ -4,6 +4,10 @@ All notable changes to LanguaLinker. Versions follow `X.Y.Z` / `X.Y.Z-(alpha|bet
 
 ## [Unreleased]
 
+## [0.6.1-beta.1] — 2026-12-08
+
+GitHub pre-release for testers, like 0.6.0-beta.1: not for store upload. No content update; progress stays. Deck archives from the decks repository now name their languages and need this version to import.
+
 ### Added
 - Options presets can be duplicated and deleted from the preset picker (Deck → Options preset). Decks using a deleted preset switch to the default preset; the built-in preset cannot be deleted. Contract 1.14 (`deletePreset`).
 - An Edit button on the study card opens the note in the editor (it was only in the More actions menu).
