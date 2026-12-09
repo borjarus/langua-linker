@@ -1837,7 +1837,12 @@ export class MockAppApi implements AppApi {
         fail('PERMISSION_DENIED', { reason: 'localModel' })
       }
       if (this.#scenario === 'quota') fail('QUOTA_EXCEEDED', { resetsAt: iso(this.#nowMs + DAY_MS) })
-      const variants = Math.max(1, Math.min(input.variants, 3))
+      const mode = input.mode ?? 'basic'
+      const ready = this.#collection.associations.filter((item) => item.noteId === note.id && item.status === 'ready')
+      const target = ready.find((item) => item.favorite) ?? ready[0]
+      if (mode === 'extended' && !target) fail('VALIDATION_FAILED', { field: 'mode', reason: 'noAssociation' })
+      const variants = mode === 'extended' ? 0 : Math.max(1, Math.min(input.variants, 3))
+      const extendedCount = mode === 'basic' ? 0 : mode === 'extended' ? 1 : variants
       if (this.#scenario === 'offline') {
         this.#collection.associations.push({ id: this.#nextId(), noteId: note.id, text: '', provenance: 'generated', favorite: false, status: 'offlineQueued' })
         const job: JobDto = { jobId: this.#nextId('job-'), kind: 'llm', status: 'queued', sequence: 0, progress: null, startedAt: iso(this.#nowMs), finishedAt: null, error: null, result: null }
@@ -1848,6 +1853,11 @@ export class MockAppApi implements AppApi {
       for (const id of pendingIds) {
         this.#collection.associations.push({ id, noteId: note.id, text: '', provenance: 'generated', favorite: false, status: 'pending' })
       }
+      const extendedIds = Array.from({ length: extendedCount }, () => this.#nextId())
+      for (const id of extendedIds) {
+        this.#collection.associations.push({ id, noteId: note.id, text: '', provenance: 'generated', favorite: false, status: 'pending', extendedRequest: true })
+      }
+      pendingIds.push(...extendedIds)
       if (this.#scenario === 'aiErrors') {
         const errorCode = AI_FAILURES[this.#generations++ % AI_FAILURES.length] ?? 'PROVIDER_ERROR'
         return this.#startJob('llm', 3, () => {
@@ -1858,13 +1868,23 @@ export class MockAppApi implements AppApi {
         }, ['notes'], errorCode)
       }
       return this.#startJob('llm', 3, () => {
+        const extendedText = `## 1. Wymowa i dźwięk
+„${note.front}” brzmi jak … (demo)
+
+## 2. Historyjka
+Obraz „${note.back}”.`
+        // Looked up again: the collection may have been replaced since the request.
+        const made: Id[] = []
         pendingIds.forEach((id, index) => {
           const association = this.#collection.associations.find((item) => item.id === id)
-          if (association) {
-            association.status = 'ready'
-            association.text = `Wariant ${index + 1}: „${note.front}” → obraz „${note.back}” (demo)`
-          }
+          if (!association || association.extendedRequest) return
+          association.status = 'ready'
+          association.text = `Wariant ${index + 1}: „${note.front}” → obraz „${note.back}” (demo)`
+          made.push(id)
         })
+        this.#collection.associations = this.#collection.associations.filter((item) => !extendedIds.includes(item.id))
+        const extend = mode === 'extended' && target ? [target.id] : mode === 'both' ? made : []
+        for (const association of this.#collection.associations.filter((item) => extend.includes(item.id))) association.extended = extendedText
       }, ['notes'])
     })
   }

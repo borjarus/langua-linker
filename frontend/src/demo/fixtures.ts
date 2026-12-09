@@ -123,6 +123,8 @@ export interface AssociationRecord {
   errorCode?: 'PROVIDER_ERROR' | 'INVALID_PROVIDER_OUTPUT' | 'MODERATION_BLOCKED'
   /** Long Markdown version (contract 1.4), shown collapsed under the text. */
   extended?: string
+  /** A placeholder whose answer becomes the extended text of an association (contract 1.15). */
+  extendedRequest?: boolean
 }
 
 export interface TipRecord {

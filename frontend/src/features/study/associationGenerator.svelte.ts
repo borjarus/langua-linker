@@ -1,6 +1,6 @@
 import type { AppApi } from '../../api/appApi'
 import { toErrorDto } from '../../api/errors'
-import type { AssociationDto, ErrorDto, Id, JobEventDto } from '../../api/types'
+import type { AssociationDto, AssociationMode, ErrorDto, Id, JobEventDto } from '../../api/types'
 import { newOperationId } from '../../services/operationId'
 
 export interface AssociationGeneratorDeps {
@@ -46,12 +46,12 @@ export class AssociationGenerator {
     return this.error?.noteId === noteId ? this.error.error : null
   }
 
-  async generate(noteId: Id): Promise<void> {
+  async generate(noteId: Id, mode: AssociationMode = 'basic'): Promise<void> {
     if (this.isRunning(noteId)) return
     this.error = null
     this.running = [...this.running, noteId]
     try {
-      const job = await this.#api.generateAssociation({ operationId: this.#operationId(), noteId, variants: 1 })
+      const job = await this.#api.generateAssociation({ operationId: this.#operationId(), noteId, variants: 1, mode })
       // Registered before any further await, so no progress event can be missed.
       this.#jobs.set(job.jobId, noteId)
       // Pending (or offline-queued) placeholders are part of the note now.

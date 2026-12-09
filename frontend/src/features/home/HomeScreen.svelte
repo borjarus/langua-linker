@@ -4,10 +4,12 @@
   import { useServices } from '../../app/context'
   import { href } from '../../app/routes'
   import Chip from '../../components/Chip.svelte'
+  import Dialog from '../../components/Dialog.svelte'
   import DeckCard from '../../components/DeckCard.svelte'
   import EmptyState from '../../components/EmptyState.svelte'
   import Icon from '../../components/Icon.svelte'
   import StatTile from '../../components/StatTile.svelte'
+  import { newOperationId } from '../../services/operationId'
   import { useQuery } from '../../services/query.svelte'
   import QueryView from '../shared/QueryView.svelte'
   import Screen from '../shared/Screen.svelte'
@@ -26,6 +28,11 @@
   let creating = $state(false)
   let order = $state(readDeckOrder())
   let reordering = $state(false)
+  /** Selection mode: several top-level decks picked for one delete. */
+  let selecting = $state(false)
+  let selected = $state<Id[]>([])
+  let confirmingDelete = $state(false)
+  let deleting = $state(false)
 
   /** Explicit handler: starting a session is a mutation and never runs on mount. */
   async function study(deckId: Id | null) {
@@ -58,6 +65,54 @@
     saveDeckOrder(order)
   }
 
+  function toggleSelecting() {
+    selecting = !selecting
+    reordering = false
+    selected = []
+  }
+
+  function toggleSelected(deckId: Id, checked: boolean) {
+    selected = checked ? [...selected, deckId] : selected.filter((id) => id !== deckId)
+  }
+
+  /** Every deck under `rootId`, the root included. */
+  function treeSize(decks: DeckSummaryDto[], rootId: Id): number {
+    const children = decks.filter((deck) => deck.parentId === rootId)
+    return 1 + children.reduce((sum, child) => sum + treeSize(decks, child.id), 0)
+  }
+
+  function deleteScope(decks: DeckSummaryDto[]) {
+    const picked = roots(decks).filter((deck) => selected.includes(deck.id))
+    return {
+      decks: picked.reduce((sum, deck) => sum + treeSize(decks, deck.id), 0),
+      cards: picked.reduce((sum, deck) => sum + deck.counts.total, 0),
+    }
+  }
+
+  /** One `deleteDeck` per selected top-level deck, in turn; a failure stops the rest. */
+  async function deleteSelected(decks: DeckSummaryDto[]) {
+    if (deleting) return
+    deleting = true
+    const picked = roots(decks).filter((deck) => selected.includes(deck.id))
+    let deleted = 0
+    try {
+      for (const deck of picked) {
+        await api.deleteDeck({ operationId: newOperationId(), deckId: deck.id, expectedVersion: deck.version })
+        deleted += 1
+      }
+      toasts.show(i18n.t('dashboard.deleteDone', { count: deleted }), 'success')
+    } catch (caught) {
+      const reason = i18n.tDynamic(toErrorDto(caught).messageKey, 'errors.INTERNAL')
+      toasts.show(`${i18n.t('dashboard.deletePartial', { deleted, total: picked.length })} ${reason}`, 'error', 8000)
+    } finally {
+      deleting = false
+      confirmingDelete = false
+      selecting = false
+      selected = []
+      await dashboard.refresh()
+    }
+  }
+
   const dueOf = (deck: DeckSummaryDto) => deck.counts.new + deck.counts.learning + deck.counts.review
 
   /**
@@ -88,7 +143,7 @@
     {#snippet empty()}
       <EmptyState title={i18n.t('dashboard.emptyTitle')} description={i18n.t('dashboard.emptyBody')}>
         {#snippet actions()}
-          <button type="button" class="btn btn-primary" onclick={() => router.navigate({ name: 'onboarding' })}>
+          <button type="button" class="btn btn-primary" onclick={() => router.navigate({ name: 'settingsTransfer' })}>
             {i18n.t('dashboard.emptyAction')}
           </button>
           <button type="button" class="btn" onclick={() => (creating = true)}>{i18n.t('deck.newDeck')}</button>
@@ -162,13 +217,62 @@
       <section class="stack" aria-labelledby="{ids}-decks">
         <div class="row decks-header">
           <h2 id="{ids}-decks" class="section-title">{i18n.t('dashboard.decks')}</h2>
-          {#if decks.length > 1}
-            <button type="button" class="btn" class:btn-primary={reordering} aria-pressed={reordering} onclick={() => (reordering = !reordering)}>
-              <Icon name={reordering ? 'check' : 'sort'} />{i18n.t(reordering ? 'dashboard.reorderDone' : 'dashboard.reorder')}
-            </button>
-          {/if}
+          <div class="row">
+            {#if decks.length > 1 && !selecting}
+              <button type="button" class="btn" class:btn-primary={reordering} aria-pressed={reordering} onclick={() => (reordering = !reordering)}>
+                <Icon name={reordering ? 'check' : 'sort'} />{i18n.t(reordering ? 'dashboard.reorderDone' : 'dashboard.reorder')}
+              </button>
+            {/if}
+            {#if decks.length > 0 && !reordering}
+              <button type="button" class="btn" aria-pressed={selecting} onclick={toggleSelecting}>
+                <Icon name={selecting ? 'close' : 'check'} />{i18n.t(selecting ? 'dashboard.selectDone' : 'dashboard.select')}
+              </button>
+            {/if}
+          </div>
         </div>
-        {#if reordering}
+        {#if selecting}
+          {@const scope = deleteScope(data.decks)}
+          <p class="muted">{i18n.t('dashboard.selectHint')}</p>
+          <div class="row select-actions">
+            {#if selected.length < decks.length}
+              <button type="button" class="btn btn-ghost" onclick={() => (selected = decks.map((deck) => deck.id))}>{i18n.t('dashboard.selectAll')}</button>
+            {:else}
+              <button type="button" class="btn btn-ghost" onclick={() => (selected = [])}>{i18n.t('dashboard.selectNone')}</button>
+            {/if}
+            <button type="button" class="btn btn-danger" disabled={selected.length === 0} onclick={() => (confirmingDelete = true)}>
+              <Icon name="trash" />{i18n.t('dashboard.deleteSelected', { count: selected.length })}
+            </button>
+          </div>
+          <ul class="order">
+            {#each decks as deck (deck.id)}
+              <li>
+                <label class="order-item select-item surface" class:picked={selected.includes(deck.id)}>
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(deck.id)}
+                    aria-label={i18n.t('dashboard.selectDeck', { name: deck.name })}
+                    onchange={(event) => toggleSelected(deck.id, event.currentTarget.checked)}
+                  />
+                  <span class="order-name" dir="auto">{deck.name}</span>
+                  <span class="muted">{i18n.t('deck.cards', { count: deck.counts.total })}</span>
+                </label>
+              </li>
+            {/each}
+          </ul>
+          <!-- Destructive: names the whole scope; a stray backdrop tap must not decide it. -->
+          <Dialog open={confirmingDelete} title={i18n.t('dashboard.deleteTitle', { count: selected.length })} onclose={() => !deleting && (confirmingDelete = false)} dismissible={false}>
+            <div class="stack">
+              <p>{i18n.t('dashboard.deleteScope', { decks: scope.decks, cards: scope.cards })}</p>
+              <p class="muted">{i18n.t('deck.delete.irreversible')}</p>
+            </div>
+            {#snippet actions()}
+              <button type="button" class="btn" disabled={deleting} onclick={() => (confirmingDelete = false)}>{i18n.t('common.cancel')}</button>
+              <button type="button" class="btn btn-danger" disabled={deleting} aria-busy={deleting} onclick={() => deleteSelected(data.decks)}>
+                {i18n.t('dashboard.deleteConfirm')}
+              </button>
+            {/snippet}
+          </Dialog>
+        {:else if reordering}
           <p class="muted">{i18n.t('dashboard.reorderHint')}</p>
           <ol class="order" aria-labelledby="{ids}-decks">
             {#each decks as deck, index (deck.id)}
@@ -287,6 +391,25 @@
     min-width: 0;
     font-weight: var(--weight-medium);
     overflow-wrap: anywhere;
+  }
+
+  .select-actions {
+    justify-content: space-between;
+  }
+
+  .select-item {
+    cursor: pointer;
+    padding-block: var(--space-2);
+  }
+
+  .select-item input {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    flex: none;
+  }
+
+  .select-item.picked {
+    border-color: var(--color-error);
   }
 
   .reset-order {

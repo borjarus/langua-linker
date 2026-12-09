@@ -826,6 +826,8 @@ pub struct NewLlmRequest {
     pub model: String,
     pub cache_key: String,
     pub source_hash: String,
+    /// Extended rows (contract 1.15): the association the answer is written to, when known.
+    pub association_id: Option<AssociationId>,
 }
 
 /// A moderated answer kept for reuse (`association_cache`).

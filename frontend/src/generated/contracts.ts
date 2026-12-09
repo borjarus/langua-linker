@@ -302,7 +302,12 @@ export type AssociationDto = { id: string, noteId: string, text: string, provena
 /**
  * Since 1.4: long Markdown version shown collapsed under `text` (bundled content).
  */
-extended?: string, };
+extended?: string, 
+/**
+ * Since 1.15: `true` on a placeholder whose answer becomes the `extended` text of an
+ * association rather than a new association.
+ */
+extendedRequest?: boolean, };
 
 export type GrammarTipDto = { id: string, noteId: string, 
 /**
@@ -419,7 +424,13 @@ export type GenerateAssociationInput = { operationId: string, noteId: string,
 /**
  * 1–3 variants; each becomes its own placeholder and association.
  */
-variants: number, };
+variants: number, 
+/**
+ * Since 1.15: what to generate; missing means `basic`.
+ */
+mode?: AssociationMode, };
+
+export type AssociationMode = "basic" | "extended" | "both";
 
 export type SetAiApiKeyInput = { operationId: string, 
 /**

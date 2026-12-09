@@ -46,6 +46,30 @@ describe('dashboard', () => {
     stop()
   })
 
+  it('selects several decks and deletes them after one confirmation', async () => {
+    const { services, stop } = await render('#/home')
+    const user = userEvent.setup()
+    await screen.findByRole('button', { name: 'Study everything' })
+    const before = (await services.api.getDashboard()).decks.filter((deck) => deck.parentId === null)
+    const [first, second] = before
+    if (!first || !second) throw new Error('expected two top-level decks')
+    await user.click(screen.getByRole('button', { name: 'Select' }))
+    const remove = screen.getByRole('button', { name: /^Delete 0 decks/ })
+    expect(remove).toBeDisabled()
+    await user.click(screen.getByRole('checkbox', { name: `Select deck ${first.name}` }))
+    await user.click(screen.getByRole('checkbox', { name: `Select deck ${second.name}` }))
+    await user.click(screen.getByRole('button', { name: 'Delete 2 decks…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete 2 decks?' })
+    expect(within(dialog).getByText(/This deletes \d+ decks \(subdecks included\) and/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Delete selected' }))
+    expect(await screen.findByText('Deleted 2 decks.')).toBeInTheDocument()
+    const after = (await services.api.getDashboard()).decks.map((deck) => deck.id)
+    expect(after).not.toContain(first.id)
+    expect(after).not.toContain(second.id)
+    expect(screen.queryByRole('checkbox', { name: `Select deck ${first.name}` })).not.toBeInTheDocument()
+    stop()
+  })
+
   it('"no cards" offers adding or importing cards', async () => {
     const { stop } = await render('#/home', 'noCards')
     expect(await screen.findByText('Your decks have no cards yet')).toBeInTheDocument()

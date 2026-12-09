@@ -265,7 +265,7 @@ describe('associations and word links', () => {
     await reveal()
     await fireEvent.click(screen.getByRole('button', { name: 'Show Associations' }))
     const count = document.querySelectorAll('.disclosure .item').length
-    await fireEvent.click(screen.getByRole('button', { name: 'Generate new association' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
     expect(await screen.findByText('Generating a new association — you can keep studying.')).toBeInTheDocument()
     expect(ratingButton('Good')).toBeEnabled()
     await waitFor(() => expect(screen.queryByText('Generating a new association — you can keep studying.')).not.toBeInTheDocument())
@@ -274,11 +274,41 @@ describe('associations and word links', () => {
     stop()
   })
 
+  it('the extended mode writes the extended text of an association instead of adding one', async () => {
+    localStorage.clear()
+    let mode: string | undefined
+    const { stop } = await openStudy('3', {
+      jobStepMs: 30,
+      before: (services) => {
+        const original = services.api.generateAssociation.bind(services.api)
+        services.api.generateAssociation = (input) => {
+          mode = input.mode
+          return original(input)
+        }
+      },
+    })
+    await reveal()
+    await fireEvent.click(screen.getByRole('button', { name: 'Show Associations' }))
+    const count = document.querySelectorAll('.disclosure .item').length
+    await fireEvent.click(screen.getByRole('radio', { name: 'Extended' }))
+    expect(screen.getByText(/The extended version adds pronunciation/)).toBeInTheDocument()
+    await fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    expect(mode).toBe('extended')
+    expect(await screen.findByText(/Writing the extended version/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText(/Writing the extended version/)).not.toBeInTheDocument())
+    expect(document.querySelectorAll('.disclosure .item').length).toBe(count)
+    expect(document.querySelector('.disclosure .extended-toggle')?.textContent?.trim()).toBe('Show extended version')
+    // The choice is kept on this device.
+    expect(document.querySelector<HTMLInputElement>('.disclosure input[type="radio"][value="extended"]')?.checked).toBe(true)
+    localStorage.clear()
+    stop()
+  })
+
   it('quota errors are shown inline and the card can still be rated', async () => {
     const { stop } = await openStudy('3', { scenario: 'quota' })
     await reveal()
     await fireEvent.click(screen.getByRole('button', { name: 'Show Associations' }))
-    await fireEvent.click(screen.getByRole('button', { name: 'Generate new association' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
     expect(await screen.findByText('The AI generation limit has been reached.')).toBeInTheDocument()
     expect(ratingButton('Good')).toBeEnabled()
     stop()

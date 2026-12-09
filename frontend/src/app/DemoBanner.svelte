@@ -34,7 +34,7 @@
     scenario = next
     demo.setScenario(next)
     queries.clear()
-    void router.replace(next === 'newUser' ? { name: 'onboarding' } : { name: 'home' })
+    void router.replace({ name: 'home' })
   }
 </script>
 

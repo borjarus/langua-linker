@@ -1566,8 +1566,9 @@ impl Installer<'_> {
                             changed = true;
                         }
                     }
-                    // Learners never edit the extended text, so it always follows the bundle.
-                    if existing.extended != extended {
+                    // Learners never edit the extended text, so it follows the bundle; one the
+                    // learner generated (1.15) stays while the bundle has none.
+                    if extended.is_some() && existing.extended != extended {
                         self.tx.update_association_extended(
                             existing.id,
                             extended.as_deref(),

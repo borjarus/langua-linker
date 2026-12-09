@@ -3,11 +3,13 @@
 //! secret store. No command ever returns the key, and no prompt or answer is logged.
 
 use langualinker_application::AppError;
+use langualinker_application::llm::GenerationMode;
 use langualinker_application::repositories::{RecordedOperation, UnitOfWork};
 use langualinker_application::settings::{self as app_settings, AI_KEY_SECRET};
 use langualinker_contracts::ErrorDto;
 use langualinker_contracts::dto::{
-    AiModelInput, AiSettingsDto, GenerateAssociationInput, JobDto, SetAiApiKeyInput,
+    AiModelInput, AiSettingsDto, AssociationMode, GenerateAssociationInput, JobDto,
+    SetAiApiKeyInput,
 };
 use langualinker_domain::{NoteId, ValidationError};
 use serde_json::Value;
@@ -35,8 +37,13 @@ pub async fn generate_association(
     operation_id(&input.operation_id)?;
     let note = NoteId(id("noteId", &input.note_id)?);
     let llm = backend.collection()?.llm.clone();
+    let mode = match input.mode.unwrap_or_default() {
+        AssociationMode::Basic => GenerationMode::Basic,
+        AssociationMode::Extended => GenerationMode::Extended,
+        AssociationMode::Both => GenerationMode::Both,
+    };
     blocking(move || {
-        llm.generate(&input.operation_id, note, input.variants)
+        llm.generate_with(&input.operation_id, note, input.variants, mode)
             .map_err(app_error)
             .and_then(|job| job_dto(&job))
     })

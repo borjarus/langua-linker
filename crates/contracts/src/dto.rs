@@ -787,6 +787,11 @@ pub struct AssociationDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub extended: Option<String>,
+    /// Since 1.15: `true` on a placeholder whose answer becomes the `extended` text of an
+    /// association rather than a new association.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub extended_request: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -1108,6 +1113,23 @@ pub struct GenerateAssociationInput {
     pub note_id: String,
     /// 1–3 variants; each becomes its own placeholder and association.
     pub variants: u32,
+    /// Since 1.15: what to generate; missing means `basic`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub mode: Option<AssociationMode>,
+}
+
+/// What `generateAssociation` asks for (1.15).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum AssociationMode {
+    /// A new short association per variant.
+    #[default]
+    Basic,
+    /// The long Markdown text of the note's favorite (else first) association; one per request.
+    Extended,
+    /// A new short association per variant, each followed by its extended text.
+    Both,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -2019,6 +2041,7 @@ pub fn typescript() -> String {
         SessionSummaryDto::decl(&cfg),
         SetFavoriteAssociationInput::decl(&cfg),
         GenerateAssociationInput::decl(&cfg),
+        AssociationMode::decl(&cfg),
         SetAiApiKeyInput::decl(&cfg),
         AiModelInput::decl(&cfg),
         ResolveWordLinkInput::decl(&cfg),

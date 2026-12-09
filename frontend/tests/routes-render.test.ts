@@ -86,7 +86,7 @@ describe('scenario states render on real screens', () => {
   it('empty collection shows a call to action, not a dead end', async () => {
     const { stop } = await renderAt('#/home', { scenario: 'empty' })
     await waitFor(() => expect(screen.getByText('No decks yet')).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'Add decks' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import decks' })).toBeInTheDocument()
     stop()
   })
 

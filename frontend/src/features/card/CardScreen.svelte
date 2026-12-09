@@ -1,6 +1,6 @@
 <script lang="ts">
   import { toErrorDto } from '../../api/errors'
-  import { isSentenceNoteType, type AssociationDto, type CardDetailsDto, type GrammarTipDto, type NoteContentChange, type NoteDetailsDto, type WordLinkDto, type WordMatchDto } from '../../api/types'
+  import { isSentenceNoteType, type AssociationDto, type AssociationMode, type CardDetailsDto, type GrammarTipDto, type NoteContentChange, type NoteDetailsDto, type WordLinkDto, type WordMatchDto } from '../../api/types'
   import { useServices } from '../../app/context'
   import { href } from '../../app/routes'
   import Chip from '../../components/Chip.svelte'
@@ -152,8 +152,8 @@
     await mutate(() => api.setFavoriteAssociation({ operationId: newOperationId(), noteId: data.note.id, associationId: association.id }), 'association.favoriteSaved')
   }
 
-  async function generate(data: NoteDetailsDto) {
-    await generator.generate(data.note.id)
+  async function generate(data: NoteDetailsDto, mode: AssociationMode = 'basic') {
+    await generator.generate(data.note.id, mode)
     const error = generator.errorFor(data.note.id)
     if (error) toasts.show(i18n.tDynamic(error.messageKey, 'errors.INTERNAL'), 'error')
     else if (generator.isQueued(data.note.id)) toasts.show(i18n.t('association.queued'), 'info')
@@ -210,7 +210,7 @@
           onchange={(next) => change(data, next)}
           onfavorite={(association) => favorite(data, association)}
           ondelete={(association) => deleteAssociation(data, association)}
-          ongenerate={() => generate(data)}
+          ongenerate={(mode) => generate(data, mode)}
         />
       {/if}
       {#if data.capabilities.grammarTips}

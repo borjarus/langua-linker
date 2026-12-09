@@ -69,8 +69,8 @@ impl LlmRepository for SqliteRepos<'_> {
             .execute(
                 "INSERT OR IGNORE INTO llm_requests (note_id, operation_id, variant, status,
                      prompt_kind, prompt_version, provider, model, cache_key, source_hash,
-                     created_at, updated_at)
-                 VALUES (?1, ?2, ?3, 'queued', ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
+                     association_id, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, 'queued', ?4, ?5, ?6, ?7, ?8, ?9, ?11, ?10, ?10)",
                 params![
                     request.note_id.0,
                     request.operation_id,
@@ -82,6 +82,7 @@ impl LlmRepository for SqliteRepos<'_> {
                     request.cache_key,
                     request.source_hash,
                     at.0,
+                    request.association_id.map(|id| id.0),
                 ],
             )
             .map_err(map_sqlite)?;

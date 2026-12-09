@@ -55,7 +55,7 @@ export const OPERATIONS = {
   getDeck: op({ kind: 'query', command: 'get_deck', errors: ['NOT_FOUND', 'DELETED', 'DB_BUSY'], emits: [], permission: 'none', screens: ['deck'], backendPhase: 11 }),
   createDeck: op({ kind: 'mutation', command: 'create_deck', errors: ['VALIDATION_FAILED', 'DB_BUSY', 'STORAGE_FULL'], emits: ['collection_changed'], permission: 'none', screens: ['home', 'deck'], backendPhase: 11 }),
   updateDeck: op({ kind: 'mutation', command: 'update_deck', errors: ['VALIDATION_FAILED', 'VERSION_CONFLICT', 'NOT_FOUND', 'DB_BUSY'], emits: ['collection_changed'], permission: 'none', screens: ['deck'], backendPhase: 11 }),
-  deleteDeck: op({ kind: 'mutation', command: 'delete_deck', errors: ['VERSION_CONFLICT', 'NOT_FOUND', 'DB_BUSY'], emits: ['collection_changed'], permission: 'none', screens: ['deck'], backendPhase: 11 }),
+  deleteDeck: op({ kind: 'mutation', command: 'delete_deck', errors: ['VERSION_CONFLICT', 'NOT_FOUND', 'DB_BUSY'], emits: ['collection_changed'], permission: 'none', screens: ['deck', 'home'], backendPhase: 11 }),
   listPresets: op({ kind: 'query', command: 'list_presets', errors: ['DB_BUSY'], emits: [], permission: 'none', screens: ['deck', 'settings'], backendPhase: 11 }),
   savePreset: op({ kind: 'mutation', command: 'save_preset', errors: ['VALIDATION_FAILED', 'VERSION_CONFLICT', 'NOT_FOUND', 'DB_BUSY'], emits: ['collection_changed'], permission: 'none', screens: ['deck'], backendPhase: 11 }),
   deletePreset: op({ kind: 'mutation', command: 'delete_preset', errors: ['VALIDATION_FAILED', 'VERSION_CONFLICT', 'NOT_FOUND', 'DB_BUSY'], emits: ['collection_changed'], permission: 'none', screens: ['deck'], backendPhase: 11 }),
@@ -85,7 +85,7 @@ export const OPERATIONS = {
   resolveWordLink: op({ kind: 'mutation', command: 'resolve_word_link', errors: ['VALIDATION_FAILED', 'NOT_FOUND'], emits: ['collection_changed'], permission: 'none', screens: ['study', 'card'], backendPhase: 10 }),
   addWordLink: op({ kind: 'mutation', command: 'add_word_link', errors: ['VALIDATION_FAILED', 'NOT_FOUND', 'DELETED'], emits: ['collection_changed'], permission: 'none', screens: ['study'], backendPhase: 10 }),
   searchWords: op({ kind: 'query', command: 'search_words', errors: ['VALIDATION_FAILED'], emits: [], permission: 'none', screens: ['editor', 'card'], backendPhase: 11 }),
-  generateAssociation: op({ kind: 'job', command: 'generate_association', errors: ['NETWORK_UNAVAILABLE', 'PROVIDER_ERROR', 'PROVIDER_TIMEOUT', 'INVALID_PROVIDER_OUTPUT', 'MODERATION_BLOCKED', 'QUOTA_EXCEEDED', 'PERMISSION_DENIED'], emits: ['job_progress', 'collection_changed'], permission: 'network', screens: ['study', 'card', 'editor'], backendPhase: 13 }),
+  generateAssociation: op({ kind: 'job', command: 'generate_association', errors: ['NETWORK_UNAVAILABLE', 'PROVIDER_ERROR', 'PROVIDER_TIMEOUT', 'INVALID_PROVIDER_OUTPUT', 'MODERATION_BLOCKED', 'QUOTA_EXCEEDED', 'PERMISSION_DENIED', 'VALIDATION_FAILED'], emits: ['job_progress', 'collection_changed'], permission: 'network', screens: ['study', 'card', 'editor'], backendPhase: 13 }),
 
   searchCards: op({ kind: 'query', command: 'search_cards', errors: ['VALIDATION_FAILED', 'DB_BUSY'], emits: [], permission: 'none', screens: ['browser'], backendPhase: 11 }),
   previewBulkAction: op({ kind: 'query', command: 'preview_bulk_action', errors: ['VALIDATION_FAILED', 'PREVIEW_STALE', 'DB_BUSY'], emits: [], permission: 'none', screens: ['browser'], backendPhase: 11 }),

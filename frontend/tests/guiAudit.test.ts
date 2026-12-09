@@ -10,6 +10,8 @@ const ROOT = process.cwd()
 const SRC = resolve(ROOT, 'src')
 /** Debug screens of the dev profile; release bundles exclude them (`verify:release`). */
 const DEV_ONLY: ReadonlySet<RouteName> = new Set(['gallery', 'diagnostics'])
+/** Hidden for now: the onboarding wizard stays reachable by its URL only (decks come from an import). */
+const HIDDEN: ReadonlySet<RouteName> = new Set(['onboarding'])
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -20,7 +22,7 @@ function files(dir: string): string[] {
 const sources = files(SRC).map((file) => ({ file: relative(ROOT, file).replaceAll('\\', '/'), text: readFileSync(file, 'utf8') }))
 
 describe('routes', () => {
-  it.each(Object.keys(ROUTE_PATTERNS).filter((name) => !DEV_ONLY.has(name as RouteName)))('%s has an entry point in the UI', (name) => {
+  it.each(Object.keys(ROUTE_PATTERNS).filter((name) => !DEV_ONLY.has(name as RouteName) && !HIDDEN.has(name as RouteName)))('%s has an entry point in the UI', (name) => {
     // A typed target (`{ name: 'x' }` for navigate/href) anywhere except the route table itself.
     const entry = sources.filter(({ file, text }) => file !== 'src/app/routes.ts' && text.includes(`name: '${name}'`))
     expect(entry.map(({ file }) => file)).not.toEqual([])

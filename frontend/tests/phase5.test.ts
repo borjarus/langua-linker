@@ -219,14 +219,14 @@ describe('privacy, reset and about', () => {
     stop()
   })
 
-  it('deleting everything with a safety backup starts over in onboarding', async () => {
+  it('deleting everything with a safety backup starts over on the home screen', async () => {
     const { services, mock, stop, user } = await open('#/settings/privacy')
     await user.click(await screen.findByRole('button', { name: 'Delete everything…' }))
     const dialog = await screen.findByRole('dialog', { name: 'Delete everything' })
     await user.click(await within(dialog).findByRole('button', { name: 'Create a safety backup' }))
     expect(await within(dialog).findByText('Safety backup created. You can confirm now.')).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Delete everything' }))
-    await waitFor(() => expect(services.router.current.name).toBe('onboarding'))
+    await waitFor(() => expect(services.router.current.name).toBe('home'))
     expect(await screen.findByText(/The safety backup is in Backup & restore/)).toBeInTheDocument()
     expect((await mock.getDashboard()).decks).toHaveLength(0)
     expect(await mock.listBackups()).toHaveLength(4)
@@ -444,8 +444,8 @@ describe('onboarding', () => {
   })
 
   it('opened from the settings, it adds missing decks and returns there', async () => {
-    const { services, stop, user } = await open('#/settings')
-    await user.click(await screen.findByRole('link', { name: 'Set up languages and decks again' }))
+    // The settings link is hidden for now; the wizard still opens from its URL.
+    const { services, stop, user } = await open('#/onboarding?from=settings')
     expect(await screen.findByRole('heading', { level: 2, name: 'Which language do you speak?' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument()
     for (let step = 0; step < 3; step += 1) await user.click(screen.getByRole('button', { name: 'Continue' }))

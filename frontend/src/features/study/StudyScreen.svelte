@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { toErrorDto } from '../../api/errors'
-  import { RATINGS, type CardFlag, type ErrorDto, type Id, type WordLinkDto } from '../../api/types'
+  import { RATINGS, type AssociationMode, type CardFlag, type ErrorDto, type Id, type WordLinkDto } from '../../api/types'
   import { useServices } from '../../app/context'
   import type { Route } from '../../app/routes'
   import AssociationPanel from '../../components/AssociationPanel.svelte'
@@ -182,8 +182,8 @@
     return error
   }
 
-  async function generate(noteId: Id) {
-    await generator.generate(noteId)
+  async function generate(noteId: Id, mode: AssociationMode = 'basic') {
+    await generator.generate(noteId, mode)
     if (generator.isQueued(noteId)) toasts.show(i18n.t('association.queued'), 'info')
   }
 
@@ -341,7 +341,7 @@
             bind:open={associationsOpen}
             associations={card.associations}
             generating={generator.isRunning(noteId)}
-            ongenerate={() => generate(noteId)}
+            ongenerate={(mode) => generate(noteId, mode)}
             onfavorite={(association) => favorite(noteId, association.id)}
             card={{ front: card.front, back: card.back, targetLanguage: card.targetLanguage }}
           />

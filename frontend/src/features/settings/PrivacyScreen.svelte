@@ -22,8 +22,9 @@
     queries.clear()
     const safety = job.result?.type === 'reset' && job.result.safetyBackupId !== null
     toasts.show(i18n.t(`privacy.reset.${scope}.done`) + (safety ? ` ${i18n.t('privacy.reset.safetyKept')}` : ''), 'success', 8000)
-    // After deleting everything the app starts over, like a fresh install.
-    await router.replace(scope === 'everything' ? { name: 'onboarding' } : { name: 'home' })
+    // After deleting everything the app starts over on the home screen, whose empty state leads
+    // to the deck import (the onboarding wizard is hidden for now).
+    await router.replace({ name: 'home' })
   }
 </script>
 

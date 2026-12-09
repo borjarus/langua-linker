@@ -4,6 +4,13 @@ All notable changes to LanguaLinker. Versions follow `X.Y.Z` / `X.Y.Z-(alpha|bet
 
 ## [Unreleased]
 
+### Added
+- Extended associations from the AI provider, including the built-in Bielik model: under Associations choose **Basic**, **Extended** or **Both** before Generate. The extended version (pronunciation or key words, a story, practice sentences, grammar) is added to the favorite association and shows collapsed under it; on the phone it takes a few minutes and studying goes on meanwhile. Contract 1.15.
+- Deleting several decks at once: Home → Decks → Select, tick the decks, then Delete. One confirmation names the decks (subdecks included) and cards that go.
+
+### Changed
+- The onboarding wizard ("Set up languages and decks") is hidden for now. With no decks yet, Home leads to Settings → Import and export to import deck archives; deleting everything also returns to Home.
+
 ## [0.6.1-beta.1] — 2026-12-08
 
 GitHub pre-release for testers, like 0.6.0-beta.1: not for store upload. No content update; progress stays. Deck archives from the decks repository now name their languages and need this version to import.

@@ -1,7 +1,8 @@
 <script lang="ts">
-  import type { AssociationDto, Id, NoteContentChange } from '../../api/types'
+  import type { AssociationDto, AssociationMode, Id, NoteContentChange } from '../../api/types'
   import { useServices } from '../../app/context'
   import Chip from '../../components/Chip.svelte'
+  import AssociationModePicker from '../../components/AssociationModePicker.svelte'
   import ExtendedAssociation from '../../components/ExtendedAssociation.svelte'
   import Icon from '../../components/Icon.svelte'
 
@@ -12,12 +13,13 @@
     onchange: (change: NoteContentChange) => Promise<boolean>
     onfavorite: (association: AssociationDto) => void
     ondelete: (association: AssociationDto) => void
-    ongenerate: () => void
+    ongenerate: (mode: AssociationMode) => void
   }
 
   let { associations, busy, generating, onchange, onfavorite, ondelete, ongenerate }: Props = $props()
   const { i18n } = useServices()
   const ids = $props.id()
+  let mode = $state<AssociationMode>('basic')
 
   const ordered = $derived([...associations].sort((a, b) => Number(b.favorite) - Number(a.favorite)))
   let draft = $state('')
@@ -38,10 +40,11 @@
 <section class="stack" aria-labelledby="{ids}-title">
   <div class="row heading">
     <h2 id="{ids}-title">{i18n.t('association.title')}</h2>
-    <button type="button" class="btn" disabled={generating} aria-busy={generating} onclick={ongenerate}>
+    <button type="button" class="btn" disabled={generating} aria-busy={generating} onclick={() => ongenerate(mode)}>
       <Icon name="sparkles" />{i18n.t('association.generate')}
     </button>
   </div>
+  <AssociationModePicker {associations} bind:mode />
   {#if generating}<p class="muted" role="status">{i18n.t('card.associations.generating')}</p>{/if}
   {#if ordered.length === 0}
     <p class="muted">{i18n.t('association.empty')}</p>
@@ -65,7 +68,9 @@
             {:else}
               <p class="muted row" aria-busy={association.status === 'pending'}>
                 <Icon name={association.status === 'offlineQueued' ? 'offline' : association.status === 'pending' ? 'clock' : 'alert'} />
-                {#if association.error}
+                {#if association.extendedRequest && association.status === 'pending'}
+                  {i18n.t('association.extended.pending')}
+                {:else if association.error}
                   {i18n.tDynamic(association.error.messageKey, `association.status.${association.status}`)}
                 {:else}
                   {i18n.t(`association.status.${association.status}`)}

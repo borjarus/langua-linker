@@ -73,6 +73,14 @@ Phase 7 extends the Rust side per command: the DTO deserializes its frozen input
 - `collection_changed` after a committed rating/undo (`cards`, `stats`; undo also `notes`), card action (`cards`, `decks`; a delete also `notes`, `stats`), favorite or link choice (`notes`), and ending a session (`stats`).
 - Known deviation from checklist rule 3, fixed with the next minor version: `startStudy`, `getRatingPreview` and `rateCard` can answer `VALIDATION_FAILED` (paused or finished session, card outside the session, card not studyable) or `DELETED`; `setFavoriteAssociation` and `resolveWordLink` can answer `DELETED` for a deleted note.
 
+## Changes in v1.15 (Extended associations from the AI provider, 2026-12-09)
+
+- Minor (additive). `GenerateAssociationInput` gains optional `mode: AssociationMode` (`basic` | `extended` | `both`; missing = `basic`, as before). `extended` queues one long Markdown text (prompt `association-extended-compact-v1`: four sections — sound or key words, story, sentences, grammar — 700–1 500 characters, sized for the on-device model) for the note's favorite association, else its first; it becomes that association's `extended` text, never a new association, and `variants` is ignored. `both` queues the short association and then its extended text per variant. A note without an association answers `VALIDATION_FAILED { field: "mode", reason: "noAssociation" }` for `extended` (now declared for `generateAssociation`, as is the existing `variants` range check).
+- `AssociationDto` gains optional `extendedRequest: true` on a placeholder whose answer becomes an `extended` text. Such a placeholder can fail or be dismissed like any other; the short association it follows stays.
+- The job's `progress.total` counts the short and the extended requests. An extended request costs one call of the daily limit; on the device it takes a few minutes.
+- A bundle update no longer clears an `extended` text the bundle does not ship (one the learner generated stays); a bundled `extended` text still replaces it.
+- Outbox: extended rows have prompt kind `extended` and the operation id `<operationId>#extended`; no migration.
+
 ## Changes in v1.14 (Deleting presets, free-day backlog, 2026-12-08)
 
 - Minor (additive). New mutation `deletePreset` (`delete_preset`, `DeletePresetInput { operationId, presetId, expectedVersion }` → `DeletePresetResultDto { movedDecks }`). It soft-deletes a preset the user made; decks using it move to the collection's default preset (the built-in one when the deleted preset was the default). Errors: `NOT_FOUND`, `VERSION_CONFLICT`, `VALIDATION_FAILED { field: "presetId", reason: "builtIn" }`. Emits `collection_changed` `decks`, `cards`. Duplicating a preset stays `savePreset` with `presetId: null`.

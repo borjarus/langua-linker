@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AssociationDto } from '../api/types'
+  import type { AssociationDto, AssociationMode } from '../api/types'
   import { useServices } from '../app/context'
   import { reportable, type ReportCard } from '../services/report'
   import Chip from './Chip.svelte'
@@ -7,6 +7,7 @@
   import Icon from './Icon.svelte'
   import ExtendedAssociation from './ExtendedAssociation.svelte'
   import ReportAssociationDialog from './ReportAssociationDialog.svelte'
+  import AssociationModePicker from './AssociationModePicker.svelte'
 
   interface Props {
     associations: AssociationDto[]
@@ -16,7 +17,8 @@
     /** Id of the section, for jumping to it. */
     id?: string
     /** Generation never blocks rating; the parent decides whether it is offered. */
-    ongenerate?: () => void
+    /** `mode`: short association, its extended text, or both (contract 1.15). */
+    ongenerate?: (mode: AssociationMode) => void
     generating?: boolean
     onfavorite?: (association: AssociationDto) => void
     /** The card shown with the associations; given → generated and bundled ones can be reported. */
@@ -27,6 +29,7 @@
   let reporting = $state<AssociationDto | null>(null)
   const { i18n } = useServices()
   const ordered = $derived([...associations].sort((a, b) => Number(b.favorite) - Number(a.favorite)))
+  let mode = $state<AssociationMode>('basic')
 </script>
 
 <Disclosure title={i18n.t('association.title')} {expanded} bind:open {id} icon="lightbulb" count={associations.length}>
@@ -42,7 +45,9 @@
           {:else}
             <p class="state row" aria-busy={association.status === 'pending'}>
               <Icon name={association.status === 'offlineQueued' ? 'offline' : association.status === 'pending' ? 'clock' : 'alert'} />
-              {#if association.error}
+              {#if association.extendedRequest && association.status === 'pending'}
+                {i18n.t('association.extended.pending')}
+              {:else if association.error}
                 <!-- Provider error, unusable output and moderation are different outcomes for the user. -->
                 {i18n.tDynamic(association.error.messageKey, `association.status.${association.status}`)}
               {:else}
@@ -76,7 +81,8 @@
     </ul>
   {/if}
   {#if ongenerate}
-    <button type="button" class="btn" disabled={generating} aria-busy={generating} onclick={ongenerate}>
+    <AssociationModePicker {associations} bind:mode />
+    <button type="button" class="btn" disabled={generating} aria-busy={generating} onclick={() => ongenerate?.(mode)}>
       <Icon name="sparkles" />
       {i18n.t('association.generate')}
     </button>

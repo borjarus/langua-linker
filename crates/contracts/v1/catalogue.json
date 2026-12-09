@@ -1,5 +1,5 @@
 {
-  "apiVersion": "1.14",
+  "apiVersion": "1.15",
   "errorCodes": [
     "VALIDATION_FAILED",
     "VERSION_CONFLICT",
@@ -437,7 +437,8 @@
         "INVALID_PROVIDER_OUTPUT",
         "MODERATION_BLOCKED",
         "QUOTA_EXCEEDED",
-        "PERMISSION_DENIED"
+        "PERMISSION_DENIED",
+        "VALIDATION_FAILED"
       ],
       "emits": [
         "job_progress",

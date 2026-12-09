@@ -131,7 +131,6 @@
     { target: { name: 'settingsTransfer' }, label: 'routes.settingsTransfer', icon: 'copy' },
     { target: { name: 'settingsBackup' }, label: 'routes.settingsBackup', icon: 'folder' },
     { target: { name: 'settingsAbout' }, label: 'routes.settingsAbout', icon: 'help' },
-    { target: { name: 'onboarding', query: { from: 'settings' } }, label: 'settings.onboardingAgain', icon: 'refresh' },
   ]
 </script>
 

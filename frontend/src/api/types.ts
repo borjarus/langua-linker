@@ -92,6 +92,7 @@ import type {
   SessionSummaryDto,
   SetFavoriteAssociationInput,
   GenerateAssociationInput,
+  AssociationMode,
   SetAiApiKeyInput,
   ResolveWordLinkInput,
   AddWordLinkInput,
@@ -277,6 +278,7 @@ export type {
   SessionSummaryDto,
   SetFavoriteAssociationInput,
   GenerateAssociationInput,
+  AssociationMode,
   SetAiApiKeyInput,
   ResolveWordLinkInput,
   AddWordLinkInput,
@@ -398,7 +400,7 @@ export type {
   ExportLossDto,
 }
 
-export const API_VERSION = '1.14'
+export const API_VERSION = '1.15'
 
 /** Equal sets of members: guards runtime lists against the Rust enums. */
 type SameMembers<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false

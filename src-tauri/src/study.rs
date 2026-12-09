@@ -163,6 +163,7 @@ pub(crate) fn association_dto(association: Association) -> AssociationDto {
         model: association.model,
         error: None,
         extended: association.extended,
+        extended_request: None,
     }
 }
 
@@ -184,6 +185,7 @@ pub(crate) fn generation_dto(generation: Generation) -> AssociationDto {
         model: Some(generation.model),
         error: generation.error.as_ref().map(error_dto),
         extended: None,
+        extended_request: generation.extended.then_some(true),
     }
 }
 

@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use langualinker_application::jobs::{JobEvent, JobId, JobRecord, JobService, JobStatus};
-use langualinker_application::llm::{self, GenerationState, LlmService};
+use langualinker_application::llm::{self, GenerationMode, GenerationState, LlmService};
 use langualinker_application::ports::{
     ApiKey, Clock, CollectionScope, EventSink, LlmClient, LlmFailure, LlmProtocol, LlmRequest,
     LlmResponse, Rng, SecretStore,
@@ -877,4 +877,140 @@ fn hidden_sections_cannot_be_generated() {
     .unwrap();
     let error = f.service.generate("op-hidden", note, 1).unwrap_err();
     assert_eq!(error.code(), "VALIDATION_FAILED");
+}
+
+// ---------------------------------------------------------------- extended versions (1.15)
+
+fn extended_answer(label: &str) -> Result<LlmResponse, LlmFailure> {
+    let section = "Hund brzmi jak „chód”: pies idzie wolnym chodem przez park i macha ogonem.";
+    Ok(LlmResponse {
+        text: format!(
+            "## 1. Wymowa i dźwięk
+{section}
+
+## 2. Historyjka
+{section}
+
+             ## 3. Zdania do utrwalenia
+> Der Hund schläft. (Pies śpi.)
+
+             ## 4. Gramatyka i pokrewne słowa
+- **der Hund**, die Hunde ({label})."
+        ),
+        model: "claude-haiku-5-5".into(),
+    })
+}
+
+#[test]
+fn both_mode_adds_an_association_with_its_extended_text() {
+    let f = Fixture::new();
+    f.enable_ai();
+    let note = f.word("der Hund", "pies");
+    f.llm
+        .push([FakeLlm::answer("Hund — chód psa."), extended_answer("a")]);
+
+    let job = f
+        .service
+        .generate_with("op-both", note, 1, GenerationMode::Both)
+        .unwrap();
+    assert_eq!(job.progress.map(|p| p.total), Some(2));
+    assert_eq!(f.wait(&job).status, JobStatus::Succeeded);
+
+    let content = f.content(note);
+    assert_eq!(
+        content.associations.len(),
+        1,
+        "the extended text is no new association"
+    );
+    let association = &content.associations[0];
+    assert_eq!(association.text, "Hund — chód psa.");
+    let extended = association.extended.as_deref().unwrap();
+    assert!(extended.starts_with("## 1. Wymowa i dźwięk"));
+    assert!(extended.ends_with("(a)."));
+    assert!(content.generations.is_empty());
+
+    let calls = f.llm.calls.lock().unwrap();
+    assert_eq!(calls.len(), 2);
+    let extended_request = &calls[1].0;
+    assert_eq!(
+        extended_request.prompt_version,
+        "association-extended-compact-v1"
+    );
+    assert!(extended_request.system.contains("## 1. Wymowa i dźwięk"));
+    assert!(extended_request.max_tokens > calls[0].0.max_tokens);
+    assert!(extended_request.user.contains("\"text\":\"der Hund\""));
+    drop(calls);
+    let rows = f.requests(note);
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|row| row.status == LlmRequestStatus::Done));
+    assert_eq!(rows[1].association_id, Some(association.id));
+}
+
+#[test]
+fn extended_mode_writes_to_the_favorite_association() {
+    let f = Fixture::new();
+    f.enable_ai();
+    let note = f.word("die Katze", "kot");
+    let refused = f
+        .service
+        .generate_with("op-none", note, 1, GenerationMode::Extended)
+        .unwrap_err();
+    assert_eq!(
+        refused.code(),
+        "VALIDATION_FAILED",
+        "no association to extend yet"
+    );
+
+    f.generate("op-two", note, 2);
+    let second = f.content(note).associations[1].id;
+    let now = f.clock.now();
+    f.db.write(move |tx| {
+        learning::set_favorite_association(tx, "op-fav", note, second, now).map(drop)
+    })
+    .unwrap();
+    f.llm.push([extended_answer("fav")]);
+    let job = f
+        .service
+        .generate_with("op-ext", note, 3, GenerationMode::Extended)
+        .unwrap();
+    assert_eq!(f.wait(&job).status, JobStatus::Succeeded);
+
+    let content = f.content(note);
+    assert_eq!(content.associations.len(), 2);
+    for association in &content.associations {
+        assert_eq!(
+            association.extended.is_some(),
+            association.id == second,
+            "only the favorite gets the extended text"
+        );
+    }
+    assert_eq!(f.llm.count(), 3, "one extended call, whatever the variants");
+}
+
+#[test]
+fn an_unusable_extended_answer_fails_its_placeholder_only() {
+    let f = Fixture::new();
+    f.enable_ai();
+    let note = f.word("der Tisch", "stół");
+    f.llm.push([
+        FakeLlm::answer("Tisch — tysiąc talerzy na stole."),
+        FakeLlm::answer("za krótko"),
+        FakeLlm::answer("za krótko"),
+        FakeLlm::answer("za krótko"),
+    ]);
+    let job = f
+        .service
+        .generate_with("op-short", note, 1, GenerationMode::Both)
+        .unwrap();
+    assert_eq!(
+        f.wait(&job).status,
+        JobStatus::Succeeded,
+        "the short one is attached"
+    );
+    let content = f.content(note);
+    assert_eq!(content.associations.len(), 1);
+    assert_eq!(content.associations[0].extended, None);
+    assert_eq!(content.generations.len(), 1);
+    assert!(content.generations[0].extended);
+    assert_eq!(content.generations[0].state, GenerationState::Error);
 }

@@ -22,6 +22,13 @@
 //!
 //!    There is no exactly-once promise: a provider without idempotency keys may charge a call
 //!    whose answer never arrived, and the attempt limit bounds that cost.
+//!
+//! Extended versions (contract 1.15, [`GenerationMode`]): a row of prompt kind `extended` writes
+//! the long Markdown text of an association instead of adding one. Its rows carry the operation
+//! id with [`EXTENDED_OPERATION_SUFFIX`] (the outbox keeps one row per operation and variant).
+//! In `extended` mode the row names its association from the start (the favorite, else the
+//! first); in `both` mode it waits for the short row of the same variant and extends the
+//! association that row attached.
 
 pub mod dataset;
 pub mod local;
@@ -35,7 +42,7 @@ use std::time::{Duration, Instant};
 use langualinker_domain::content::{AssociationProvenance, ModerationStatus, NewAssociation};
 use langualinker_domain::deck::Deck;
 use langualinker_domain::note::{Note, NoteTypeKind};
-use langualinker_domain::{NoteId, TimestampMs, ValidationError};
+use langualinker_domain::{AssociationId, NoteId, TimestampMs, ValidationError};
 
 use crate::jobs::{JobContext, JobKind, JobRecord, JobService, NewJob};
 use crate::learning;
@@ -67,6 +74,23 @@ const DAY_MS: i64 = 86_400_000;
 /// Rows a resumed outbox job takes at once.
 const RESUME_BATCH: u32 = 20;
 
+/// Suffix of the operation id of extended rows (see the module docs).
+pub const EXTENDED_OPERATION_SUFFIX: &str = "#extended";
+/// An extended row whose short row is still running looks again after this pause.
+const EXTENDED_WAIT_MS: i64 = 5_000;
+
+/// What a generation request asks for (contract `AssociationMode`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum GenerationMode {
+    /// A new short association per variant.
+    #[default]
+    Basic,
+    /// The extended text of the note's favorite (else first) association.
+    Extended,
+    /// A new short association per variant, each followed by its extended text.
+    Both,
+}
+
 /// Prefix of the id a placeholder carries in `AssociationDto.id` (`llm-<request id>`), so it can
 /// never be mistaken for a stored association.
 pub const PLACEHOLDER_PREFIX: &str = "llm-";
@@ -95,6 +119,8 @@ pub struct Generation {
     pub state: GenerationState,
     pub model: String,
     pub error: Option<AppError>,
+    /// The answer becomes the extended text of an association.
+    pub extended: bool,
 }
 
 impl Generation {
@@ -171,6 +197,7 @@ pub fn generations(tx: &mut dyn Repositories, note: NoteId) -> AppResult<Vec<Gen
                 request_id: row.id,
                 note_id: row.note_id,
                 state,
+                extended: row.prompt_kind == PromptKind::Extended.as_str(),
                 model: row.model,
                 error,
             }
@@ -311,8 +338,25 @@ fn note_context(tx: &mut dyn Repositories, note_id: NoteId) -> AppResult<NoteCon
 }
 
 impl NoteContext {
+    /// The short method of this note.
     fn prompt_kind(&self) -> PromptKind {
         PromptKind::for_note(self.kind, &self.note.fields.front)
+    }
+
+    fn is_word(&self) -> bool {
+        matches!(
+            self.kind,
+            NoteTypeKind::Basic | NoteTypeKind::BasicAndReversed
+        )
+    }
+
+    /// The prompt of a row: extended rows keep theirs, short rows follow the note.
+    fn kind_of(&self, row: &LlmRequestRow) -> PromptKind {
+        if row.prompt_kind == PromptKind::Extended.as_str() {
+            PromptKind::Extended
+        } else {
+            self.prompt_kind()
+        }
     }
 
     fn source_hash(&self) -> String {
@@ -324,12 +368,12 @@ impl NoteContext {
         )
     }
 
-    fn cache_input<'a>(&'a self, config: &'a ProviderConfig) -> CacheInput<'a> {
+    fn cache_input<'a>(&'a self, config: &'a ProviderConfig, kind: PromptKind) -> CacheInput<'a> {
         CacheInput {
-            kind: self.prompt_kind(),
+            kind,
             provider: &config.provider,
             model: &config.model,
-            params: Params::for_protocol(config.protocol),
+            params: Params::for_request(config.protocol, kind),
             native: self.deck.native_language,
             target: self.deck.target_language,
             front: &self.note.fields.front,
@@ -337,18 +381,18 @@ impl NoteContext {
         }
     }
 
-    fn request(&self, config: &ProviderConfig, variant: u8) -> LlmRequest {
-        let kind = self.prompt_kind();
-        let params = Params::for_protocol(config.protocol);
+    fn request(&self, config: &ProviderConfig, kind: PromptKind, variant: u8) -> LlmRequest {
+        let params = Params::for_request(config.protocol, kind);
         LlmRequest {
             protocol: config.protocol,
             endpoint: config.endpoint.clone(),
             model: config.model.clone(),
             prompt_version: kind.version().to_owned(),
-            system: prompt::system_prompt(
+            system: prompt::system_prompt_for(
                 kind,
                 self.deck.native_language,
                 self.deck.target_language,
+                self.is_word(),
             ),
             user: prompt::user_prompt(&self.note.fields.front, &self.note.fields.back, variant),
             schema: prompt::answer_schema(),
@@ -367,6 +411,16 @@ fn free_slots(used: &HashSet<String>, input: &CacheInput<'_>, count: usize) -> V
         .filter(|key| !used.contains(key))
         .take(count)
         .collect()
+}
+
+/// The association an `extended` request writes to: the favorite, else the first.
+fn extended_target(tx: &mut dyn Repositories, note: NoteId) -> AppResult<Option<AssociationId>> {
+    let associations = tx.associations(note)?;
+    Ok(associations
+        .iter()
+        .find(|association| association.is_favorite)
+        .or_else(|| associations.first())
+        .map(|association| association.id))
 }
 
 // ---------------------------------------------------------------- service
@@ -413,6 +467,7 @@ enum Prepared {
     Finished(AppResult<bool>),
     Send {
         request: LlmRequest,
+        kind: PromptKind,
         provider: String,
         model: String,
         requires_key: bool,
@@ -513,6 +568,20 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
         note_id: NoteId,
         variants: u32,
     ) -> AppResult<JobRecord> {
+        self.generate_with(operation_id, note_id, variants, GenerationMode::Basic)
+    }
+
+    /// [`Self::generate`] with a [`GenerationMode`]: `extended` queues one extended text of the
+    /// note's favorite (else first) association and refuses a note without one
+    /// (`VALIDATION_FAILED mode/noAssociation`); `both` queues a short association and its
+    /// extended text per variant.
+    pub fn generate_with(
+        &self,
+        operation_id: &str,
+        note_id: NoteId,
+        variants: u32,
+        mode: GenerationMode,
+    ) -> AppResult<JobRecord> {
         if !(1..=MAX_VARIANTS).contains(&variants) {
             return Err(ValidationError::new("variants", "range").into());
         }
@@ -529,42 +598,59 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
         }
         let now = self.clock.now();
         let operation = operation_id.to_owned();
-        self.db.write(move |tx| {
+        let extended_operation = format!("{operation_id}{EXTENDED_OPERATION_SUFFIX}");
+        let total = self.db.write(move |tx| {
             if tx.recorded_operation(&operation)?.is_some() {
-                return Ok(());
+                let rows = tx.llm_requests_of_operation(&operation)?.len()
+                    + tx.llm_requests_of_operation(&extended_operation)?.len();
+                return Ok(rows as u64);
             }
             let context = note_context(tx, note_id)?;
             if !context.deck.deck_type.capabilities().associations {
                 return Err(ValidationError::new("noteId", "associationsHidden").into());
             }
+            let (short, extended, target) = match mode {
+                GenerationMode::Basic => (variants, 0, None),
+                GenerationMode::Both => (variants, variants, None),
+                GenerationMode::Extended => {
+                    let target = extended_target(tx, note_id)?
+                        .ok_or(ValidationError::new("mode", "noAssociation"))?;
+                    (0, 1, Some(target))
+                }
+            };
             let quota = quota(tx, now)?;
-            if quota.used + variants > quota.limit {
+            if quota.used + short + extended > quota.limit {
                 return Err(AppError::QuotaExceeded {
                     resets_at: quota.resets_at.0,
                 });
             }
             let used: HashSet<String> = tx.used_cache_keys(note_id)?.into_iter().collect();
-            let input = context.cache_input(&config);
-            let keys = free_slots(&used, &input, variants as usize);
-            let kind = context.prompt_kind();
             let source_hash = context.source_hash();
-            for (variant, cache_key) in keys.into_iter().enumerate() {
-                tx.insert_llm_request(
-                    &NewLlmRequest {
-                        note_id,
-                        operation_id: operation.clone(),
-                        variant: u8::try_from(variant).unwrap_or(0),
-                        prompt_kind: kind.as_str().to_owned(),
-                        prompt_version: kind.version().to_owned(),
-                        provider: config.provider.clone(),
-                        model: config.model.clone(),
-                        cache_key,
-                        source_hash: source_hash.clone(),
-                    },
-                    now,
-                )?;
+            for (kind, operation, count) in [
+                (context.prompt_kind(), &operation, short),
+                (PromptKind::Extended, &extended_operation, extended),
+            ] {
+                let input = context.cache_input(&config, kind);
+                let keys = free_slots(&used, &input, count as usize);
+                for (variant, cache_key) in keys.into_iter().enumerate() {
+                    tx.insert_llm_request(
+                        &NewLlmRequest {
+                            note_id,
+                            operation_id: operation.clone(),
+                            variant: u8::try_from(variant).unwrap_or(0),
+                            prompt_kind: kind.as_str().to_owned(),
+                            prompt_version: kind.version().to_owned(),
+                            provider: config.provider.clone(),
+                            model: config.model.clone(),
+                            cache_key,
+                            source_hash: source_hash.clone(),
+                            association_id: target,
+                        },
+                        now,
+                    )?;
+                }
             }
-            Ok(())
+            Ok(u64::from(short + extended))
         })?;
         self.events
             .collection_changed(&[CollectionScope::Notes], self.clock.now());
@@ -575,12 +661,17 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
             NewJob {
                 kind: JobKind::Llm,
                 operation_id: Some(operation_id.to_owned()),
-                total: Some(u64::from(variants)),
+                total: Some(total),
             },
             Box::new(move |context| {
-                let rows = service
-                    .db
-                    .read(move |tx| tx.llm_requests_of_operation(&operation))?;
+                // Short rows first: a `both` extended row needs its short row's association.
+                let rows = service.db.read(move |tx| {
+                    let mut rows = tx.llm_requests_of_operation(&operation)?;
+                    rows.extend(tx.llm_requests_of_operation(&format!(
+                        "{operation}{EXTENDED_OPERATION_SUFFIX}"
+                    ))?);
+                    Ok(rows)
+                })?;
                 let job_id = context.id().0.parse::<i64>().ok();
                 let ids: Vec<i64> = rows.iter().map(|row| row.id).collect();
                 let at = service.clock.now();
@@ -728,7 +819,7 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
             let prepared = self
                 .db
                 .write(move |tx| prepare(tx, rng.as_ref(), id, now))?;
-            let (request, provider, model, requires_key) = match prepared {
+            let (request, kind, provider, model, requires_key) = match prepared {
                 Prepared::Skip => return Ok(false),
                 Prepared::Finished(result) => {
                     self.changed();
@@ -736,10 +827,11 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
                 }
                 Prepared::Send {
                     request,
+                    kind,
                     provider,
                     model,
                     requires_key,
-                } => (request, provider, model, requires_key),
+                } => (request, kind, provider, model, requires_key),
             };
             let key = self.key()?;
             if requires_key && key.is_none() {
@@ -763,7 +855,11 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
             let started = Instant::now();
             let cancelled = || context.check_cancelled().is_err();
             let outcome = match self.client.generate(&request, key.as_ref(), &cancelled) {
-                Ok(response) => match prompt::parse_answer(&response.text) {
+                Ok(response) => match if kind.is_extended() {
+                    prompt::parse_extended_answer(&response.text)
+                } else {
+                    prompt::parse_answer(&response.text)
+                } {
                     Ok(text) => {
                         if moderation::check(&[&text]) == moderation::Verdict::Blocked {
                             CallOutcome::Blocked
@@ -887,6 +983,73 @@ fn attach(
     tx.update_llm_request(&row, now)
 }
 
+/// An extended answer becomes the `extended` text of the row's association.
+fn attach_extended(
+    tx: &mut dyn Repositories,
+    mut row: LlmRequestRow,
+    target: AssociationId,
+    text: &str,
+    now: TimestampMs,
+) -> AppResult<()> {
+    tx.update_association_extended(target, Some(text), now)?;
+    row.association_id = Some(target);
+    row.status = LlmRequestStatus::Done;
+    row.error_code = None;
+    row.next_attempt_at = None;
+    tx.update_llm_request(&row, now)
+}
+
+/// Where an extended row writes to, once its association is known.
+enum ExtendedTarget {
+    Ready(AssociationId),
+    /// The short row of a `both` request is still on its way.
+    Waiting,
+    /// The association (or the short row that should make it) is gone.
+    Gone,
+}
+
+fn extended_target_of(tx: &mut dyn Repositories, row: &LlmRequestRow) -> AppResult<ExtendedTarget> {
+    let target = match row.association_id {
+        Some(id) => id,
+        None => {
+            let base = row
+                .operation_id
+                .strip_suffix(EXTENDED_OPERATION_SUFFIX)
+                .unwrap_or(&row.operation_id);
+            let sibling = tx
+                .llm_requests_of_operation(base)?
+                .into_iter()
+                .find(|other| other.variant == row.variant);
+            match sibling {
+                Some(other) if other.status == LlmRequestStatus::Done => {
+                    match other.association_id {
+                        Some(id) => id,
+                        None => return Ok(ExtendedTarget::Gone),
+                    }
+                }
+                Some(other)
+                    if matches!(
+                        other.status,
+                        LlmRequestStatus::Queued | LlmRequestStatus::Sending
+                    ) =>
+                {
+                    return Ok(ExtendedTarget::Waiting);
+                }
+                _ => return Ok(ExtendedTarget::Gone),
+            }
+        }
+    };
+    let live = tx
+        .associations(row.note_id)?
+        .iter()
+        .any(|association| association.id == target);
+    Ok(if live {
+        ExtendedTarget::Ready(target)
+    } else {
+        ExtendedTarget::Gone
+    })
+}
+
 /// Step 1 of a row (see the module docs).
 fn prepare(
     tx: &mut dyn Repositories,
@@ -956,6 +1119,31 @@ fn prepare(
         )?;
         return Ok(Prepared::Finished(Err(AppError::ModerationBlocked)));
     }
+    let kind = context.kind_of(&row);
+    let mut target = None;
+    if kind.is_extended() {
+        match extended_target_of(tx, &row)? {
+            ExtendedTarget::Ready(id) => {
+                row.association_id = Some(id);
+                target = Some(id);
+            }
+            ExtendedTarget::Waiting => {
+                row.next_attempt_at = Some(TimestampMs(now.0 + EXTENDED_WAIT_MS));
+                tx.update_llm_request(&row, now)?;
+                return Ok(Prepared::Skip);
+            }
+            ExtendedTarget::Gone => {
+                mark(
+                    tx,
+                    row,
+                    LlmRequestStatus::Dismissed,
+                    Some(CODE_STALE.into()),
+                    now,
+                )?;
+                return Ok(Prepared::Finished(Ok(false)));
+            }
+        }
+    }
     if row.provider != config.provider || row.model != config.model {
         // The learner switched provider or model while the row waited: use the current one.
         let used: HashSet<String> = tx
@@ -963,17 +1151,20 @@ fn prepare(
             .into_iter()
             .filter(|key| *key != row.cache_key)
             .collect();
-        let input = context.cache_input(&config);
+        let input = context.cache_input(&config, kind);
         row.cache_key = free_slots(&used, &input, 1)
             .pop()
             .unwrap_or_else(|| input.key(0));
         row.provider = config.provider.clone();
         row.model = config.model.clone();
-        row.prompt_kind = context.prompt_kind().as_str().to_owned();
-        row.prompt_version = context.prompt_kind().version().to_owned();
+        row.prompt_kind = kind.as_str().to_owned();
+        row.prompt_version = kind.version().to_owned();
     }
     if let Some(cached) = tx.cached_association(&row.cache_key)? {
-        attach(tx, rng, row, &context, cached.text, cached.model, now)?;
+        match target {
+            Some(target) => attach_extended(tx, row, target, &cached.text, now)?,
+            None => attach(tx, rng, row, &context, cached.text, cached.model, now)?,
+        }
         return Ok(Prepared::Finished(Ok(true)));
     }
     let quota = quota(tx, now)?;
@@ -989,7 +1180,7 @@ fn prepare(
             resets_at: quota.resets_at.0,
         })));
     }
-    let request = context.request(&config, row.variant);
+    let request = context.request(&config, kind, row.variant);
     row.status = LlmRequestStatus::Sending;
     row.attempts += 1;
     row.next_attempt_at = None;
@@ -997,6 +1188,7 @@ fn prepare(
     tx.update_llm_request(&row, now)?;
     Ok(Prepared::Send {
         request,
+        kind,
         provider,
         model,
         requires_key: config.requires_key,
@@ -1046,6 +1238,27 @@ fn finish(
                 return Ok(Finished::Stop(Ok(false)));
             }
             match note_context(tx, row.note_id) {
+                Ok(context)
+                    if context.source_hash() == row.source_hash
+                        && context.kind_of(&row).is_extended() =>
+                {
+                    match extended_target_of(tx, &row)? {
+                        ExtendedTarget::Ready(target) => {
+                            attach_extended(tx, row, target, &text, now)?;
+                            Ok(Finished::Done)
+                        }
+                        ExtendedTarget::Waiting | ExtendedTarget::Gone => {
+                            mark(
+                                tx,
+                                row,
+                                LlmRequestStatus::Dismissed,
+                                Some(CODE_STALE.into()),
+                                now,
+                            )?;
+                            Ok(Finished::Stop(Ok(false)))
+                        }
+                    }
+                }
                 Ok(context) if context.source_hash() == row.source_hash => {
                     attach(tx, rng, row, &context, text, model, now)?;
                     Ok(Finished::Done)
@@ -1212,6 +1425,7 @@ mod tests {
             state: GenerationState::Pending,
             model: "m".into(),
             error: None,
+            extended: false,
         };
         assert_eq!(generation.placeholder_id(), "llm-7");
     }
