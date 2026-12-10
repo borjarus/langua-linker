@@ -162,6 +162,49 @@ describe('settings', () => {
     stop()
   })
 
+  it('the generation queue lists requests in run order and moves, pauses and cancels them', async () => {
+    const { calls, mock, stop, user } = await open('#/settings/ai-queue', 'offline')
+    const page = await mock.searchCards({ query: '', deckId: null, tag: null, states: [], flags: [], sort: 'due', direction: 'asc', cursor: null, pageSize: 20 })
+    const [first, second] = page.items.filter((item, index, all) => all.findIndex((other) => other.noteId === item.noteId) === index)
+    if (!first || !second) throw new Error('two cards expected')
+    // A reversed card shows the back; the queue names the note's front.
+    const frontOf = async (cardId: string) => (await mock.getNoteDetails(cardId)).note.front
+    const [firstFront, secondFront] = [await frontOf(first.cardId), await frontOf(second.cardId)]
+    await mock.generateAssociation({ operationId: 'q1', noteId: first.noteId, variants: 1 })
+    await mock.generateAssociation({ operationId: 'q2', noteId: second.noteId, variants: 1 })
+    await user.click(await screen.findByRole('button', { name: 'Refresh' }))
+    await screen.findByRole('heading', { name: 'In the queue' })
+    const queued = region('In the queue')
+    await waitFor(() => expect(within(queued).getAllByRole('listitem')).toHaveLength(2))
+    const fronts = () => within(region('In the queue')).getAllByRole('listitem').map((item) => item.querySelector('.front')?.textContent)
+    expect(fronts()).toEqual([firstFront, secondFront])
+    expect(within(queued).getAllByText('Waiting for internet')).toHaveLength(2)
+
+    const secondItem = within(queued).getAllByRole('listitem')[1] as HTMLElement
+    await user.click(within(secondItem).getByRole('button', { name: 'Move to the top' }))
+    await waitFor(() => expect(fronts()).toEqual([secondFront, firstFront]))
+
+    await user.click(screen.getByRole('button', { name: 'Pause' }))
+    expect(await screen.findByRole('heading', { name: 'Queue paused' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Resume' }))
+    expect(await screen.findByRole('button', { name: 'Pause' })).toBeInTheDocument()
+
+    const top = within(region('In the queue')).getAllByRole('listitem')[0] as HTMLElement
+    await user.click(within(top).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(fronts()).toEqual([firstFront]))
+    expectContract(calls, 'generationQueue')
+
+    // Tapping a request opens the card it generates for.
+    const link = within(region('In the queue')).getByRole('link')
+    const target = link.getAttribute('href') ?? ''
+    expect(target).toMatch(/^#\/card\/.+/)
+    const cardId = decodeURIComponent(target.slice('#/card/'.length))
+    expect((await mock.getNoteDetails(cardId)).note.id).toBe(first.noteId)
+    await user.click(link)
+    await waitFor(() => expect(window.location.hash).toBe(target))
+    stop()
+  })
+
   it('the on-device model is downloaded only on request, shows progress and can be removed', async () => {
     const { calls, mock, stop, user } = await open('#/settings/ai')
     await user.selectOptions(await screen.findByRole('combobox', { name: 'AI provider' }), 'onDevice')

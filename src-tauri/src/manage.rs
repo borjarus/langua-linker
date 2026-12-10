@@ -738,6 +738,10 @@ pub async fn update_note_content(
         }
     };
     let collection = backend.collection()?;
+    let dismissed = match &change {
+        AppChange::DismissGeneration(request) => Some(*request),
+        _ => None,
+    };
     let (db, rng, now) = (
         collection.db.clone(),
         collection.rng.clone(),
@@ -758,6 +762,10 @@ pub async fn update_note_content(
         .map_err(app_error)
     })
     .await?;
+    if let Some(request) = dismissed {
+        // A running call for the removed placeholder stops; the queue moves on.
+        collection.llm.dismissed(request);
+    }
     emit(collection, &[CollectionScope::Notes], now);
     Ok(details_dto(details))
 }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon of the AI generation notification: a sparkle, white on transparent. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M10,2.5L11.6,7.9L17,9.5L11.6,11.1L10,16.5L8.4,11.1L3,9.5L8.4,7.9Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M18,13L18.9,15.6L21.5,16.5L18.9,17.4L18,20L17.1,17.4L14.5,16.5L17.1,15.6Z" />
+</vector>

@@ -1,4 +1,11 @@
 <resources>
     <string name="app_name">LanguaLinker</string>
     <string name="main_activity_title">LanguaLinker</string>
+    <string name="generation_channel">AI generation</string>
+    <string name="generation_title">Generating associations</string>
+    <string name="generation_last">Working on the last request</string>
+    <plurals name="generation_waiting">
+        <item quantity="one">%d more waiting</item>
+        <item quantity="other">%d more waiting</item>
+    </plurals>
 </resources>

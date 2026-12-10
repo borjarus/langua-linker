@@ -53,6 +53,10 @@ import {
   type FileHandleDto,
   type FilePurpose,
   type GenerateAssociationInput,
+  type GenerationQueueDto,
+  type GenerationQueueItemDto,
+  type GenerationQueueStatus,
+  type UpdateGenerationQueueInput,
   type GrammarTipDto,
   type Id,
   type ImportInput,
@@ -138,6 +142,7 @@ import {
   createCollection,
   createPresets,
   largeRow,
+  type AssociationRecord,
   type CardRecord,
   type Collection,
   type DeckRecord,
@@ -319,6 +324,9 @@ export class MockAppApi implements AppApi {
   #preparing = new Set<string>()
   #firstCompletedSessionId: string | null = null
   #generations = 0
+  /** Generation queue (contract 1.16): paused switch and finished requests the learner cleared. */
+  #queuePaused = false
+  #queueCleared = new Set<Id>()
   #settings!: SettingsDto
   #onboardingCompleted = true
   #backups: BackupDto[] = []
@@ -378,6 +386,8 @@ export class MockAppApi implements AppApi {
     this.#preparing = new Set()
     this.#firstCompletedSessionId = null
     this.#generations = 0
+    this.#queuePaused = false
+    this.#queueCleared = new Set()
     this.#presets = createPresets()
     this.#optimizerRuns.clear()
     this.#optimizerJobs.clear()
@@ -1887,6 +1897,123 @@ Obraz „${note.back}”.`
         for (const association of this.#collection.associations.filter((item) => extend.includes(item.id))) association.extended = extendedText
       }, ['notes'])
     })
+  }
+
+  getGenerationQueue() {
+    return this.#query('getGenerationQueue', () => this.#generationQueue())
+  }
+
+  updateGenerationQueue(input: UpdateGenerationQueueInput) {
+    return this.#mutate('updateGenerationQueue', input.operationId, ['notes'], (): GenerationQueueDto => {
+      const needsRequest = !['pause', 'resume', 'clearFinished'].includes(input.action)
+      if (needsRequest && input.requestId === null) fail('VALIDATION_FAILED', { field: 'requestId', reason: 'required' })
+      const list = this.#collection.associations
+      const index = list.findIndex((item) => item.id === input.requestId && item.provenance === 'generated')
+      const record = list[index]
+      if (needsRequest && !record) fail('NOT_FOUND', { entity: 'generation' })
+      const status = record ? this.#queueStatus(record, false) : null
+      const wrongStatus = () => fail('VALIDATION_FAILED', { field: 'requestId', reason: 'status' })
+      const waiting = list.filter((item) => item.provenance === 'generated' && (item.status === 'pending' || item.status === 'offlineQueued'))
+      switch (input.action) {
+        case 'pause':
+          this.#queuePaused = true
+          break
+        case 'resume':
+          this.#queuePaused = false
+          break
+        case 'clearFinished':
+          for (const item of list) if (item.provenance === 'generated' && item.status === 'ready') this.#queueCleared.add(item.id)
+          break
+        case 'cancel':
+          if (status === 'done') wrongStatus()
+          list.splice(index, 1)
+          break
+        case 'retry':
+          if (status !== 'failed' && status !== 'blocked') wrongStatus()
+          this.#queueRun(record!)
+          break
+        case 'regenerate': {
+          if (status !== 'done') wrongStatus()
+          const fresh: AssociationRecord = { id: this.#nextId(), noteId: record!.noteId, text: '', provenance: 'generated', favorite: false, status: 'pending' }
+          list.push(fresh)
+          this.#queueRun(fresh)
+          break
+        }
+        default: {
+          if (!waiting.includes(record!)) wrongStatus()
+          const at = waiting.indexOf(record!)
+          const target = { moveUp: Math.max(0, at - 1), moveDown: Math.min(waiting.length - 1, at + 1), moveTop: 0, moveBottom: waiting.length - 1 }[input.action]
+          const reordered = waiting.filter((item) => item !== record)
+          reordered.splice(target, 0, record!)
+          const rest = list.filter((item) => !waiting.includes(item))
+          this.#collection.associations = [...rest, ...reordered]
+        }
+      }
+      return this.#generationQueue()
+    })
+  }
+
+  /** A demo request finishes after a few job steps. */
+  #queueRun(record: AssociationRecord): void {
+    record.status = 'pending'
+    delete record.errorCode
+    this.#startJob('llm', 3, () => {
+      const current = this.#collection.associations.find((item) => item.id === record.id)
+      const note = current ? this.#collection.notes.find((item) => item.id === current.noteId) : undefined
+      if (!current || !note) return
+      current.status = 'ready'
+      current.text = `„${note.front}” → obraz „${note.back}” (demo)`
+    }, ['notes'])
+  }
+
+  #queueStatus(record: AssociationRecord, first: boolean): GenerationQueueStatus {
+    switch (record.status) {
+      case 'pending':
+        return first && !this.#queuePaused ? 'running' : 'waiting'
+      case 'offlineQueued':
+        return 'offlineQueued'
+      case 'error':
+        return 'failed'
+      case 'blocked':
+        return 'blocked'
+      default:
+        return 'done'
+    }
+  }
+
+  #generationQueue(): GenerationQueueDto {
+    const order: Record<GenerationQueueStatus, number> = { running: 0, waiting: 1, offlineQueued: 1, failed: 2, blocked: 2, done: 3, cancelled: 3 }
+    let first = true
+    const items: GenerationQueueItemDto[] = []
+    for (const record of this.#collection.associations) {
+      if (record.provenance !== 'generated' || this.#queueCleared.has(record.id)) continue
+      const status = this.#queueStatus(record, first)
+      if (record.status === 'pending') first = false
+      const note = this.#collection.notes.find((item) => item.id === record.noteId)
+      const deck = note ? this.#collection.decks.find((item) => item.id === note.deckId) : undefined
+      items.push({
+        requestId: record.id,
+        noteId: record.noteId,
+        front: note?.front ?? '',
+        deckName: deck?.name ?? '',
+        cardId: this.#collection.cards.filter((card) => card.noteId === record.noteId && !card.deleted).sort((x, y) => x.ordinal - y.ordinal)[0]?.id ?? null,
+        extended: record.extendedRequest === true,
+        status,
+        error: record.status === 'error' || record.status === 'blocked' ? AppError.of(record.errorCode ?? 'PROVIDER_ERROR').dto : null,
+        attempts: status === 'done' || status === 'failed' || status === 'blocked' ? 1 : 0,
+        model: this.#settings.ai.model ?? 'demo',
+        createdAt: iso(this.#nowMs),
+        updatedAt: iso(this.#nowMs),
+      })
+    }
+    items.sort((a, b) => (order[a.status] ?? 0) - (order[b.status] ?? 0))
+    return {
+      paused: this.#queuePaused,
+      running: items.some((item) => item.status === 'running'),
+      items,
+      callsToday: this.#generations,
+      dailyLimit: 100,
+    }
   }
 
   // ------------------------------------------------------------ browser

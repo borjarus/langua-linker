@@ -100,6 +100,8 @@ pub const IMPLEMENTED: &[&str] = &[
     "share_file",
     "request_notification_permission",
     "generate_association",
+    "get_generation_queue",
+    "update_generation_queue",
     "set_ai_api_key",
     "download_ai_model",
     "delete_ai_model",

@@ -1,5 +1,5 @@
 {
-  "apiVersion": "1.15",
+  "apiVersion": "1.16",
   "errorCodes": [
     "VALIDATION_FAILED",
     "VERSION_CONFLICT",
@@ -445,6 +445,31 @@
         "collection_changed"
       ],
       "permission": "network"
+    },
+    "getGenerationQueue": {
+      "kind": "query",
+      "command": "get_generation_queue",
+      "errors": [
+        "DB_BUSY"
+      ],
+      "emits": [],
+      "permission": "none"
+    },
+    "updateGenerationQueue": {
+      "kind": "mutation",
+      "command": "update_generation_queue",
+      "errors": [
+        "VALIDATION_FAILED",
+        "NOT_FOUND",
+        "PERMISSION_DENIED",
+        "QUOTA_EXCEEDED",
+        "DB_BUSY"
+      ],
+      "emits": [
+        "job_progress",
+        "collection_changed"
+      ],
+      "permission": "none"
     },
     "searchCards": {
       "kind": "query",

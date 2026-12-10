@@ -16,6 +16,7 @@ export type ScreenId =
   | 'stats'
   | 'settings'
   | 'settingsAi'
+  | 'generationQueue'
   | 'privacy'
   | 'about'
   | 'onboarding'
@@ -86,18 +87,20 @@ export const OPERATIONS = {
   addWordLink: op({ kind: 'mutation', command: 'add_word_link', errors: ['VALIDATION_FAILED', 'NOT_FOUND', 'DELETED'], emits: ['collection_changed'], permission: 'none', screens: ['study'], backendPhase: 10 }),
   searchWords: op({ kind: 'query', command: 'search_words', errors: ['VALIDATION_FAILED'], emits: [], permission: 'none', screens: ['editor', 'card'], backendPhase: 11 }),
   generateAssociation: op({ kind: 'job', command: 'generate_association', errors: ['NETWORK_UNAVAILABLE', 'PROVIDER_ERROR', 'PROVIDER_TIMEOUT', 'INVALID_PROVIDER_OUTPUT', 'MODERATION_BLOCKED', 'QUOTA_EXCEEDED', 'PERMISSION_DENIED', 'VALIDATION_FAILED'], emits: ['job_progress', 'collection_changed'], permission: 'network', screens: ['study', 'card', 'editor'], backendPhase: 13 }),
+  getGenerationQueue: op({ kind: 'query', command: 'get_generation_queue', errors: ['DB_BUSY'], emits: [], permission: 'none', screens: ['generationQueue', 'shell'], backendPhase: 13 }),
+  updateGenerationQueue: op({ kind: 'mutation', command: 'update_generation_queue', errors: ['VALIDATION_FAILED', 'NOT_FOUND', 'PERMISSION_DENIED', 'QUOTA_EXCEEDED', 'DB_BUSY'], emits: ['job_progress', 'collection_changed'], permission: 'none', screens: ['generationQueue'], backendPhase: 13 }),
 
   searchCards: op({ kind: 'query', command: 'search_cards', errors: ['VALIDATION_FAILED', 'DB_BUSY'], emits: [], permission: 'none', screens: ['browser'], backendPhase: 11 }),
   previewBulkAction: op({ kind: 'query', command: 'preview_bulk_action', errors: ['VALIDATION_FAILED', 'PREVIEW_STALE', 'DB_BUSY'], emits: [], permission: 'none', screens: ['browser'], backendPhase: 11 }),
   applyBulkAction: op({ kind: 'mutation', command: 'apply_bulk_action', errors: ['VALIDATION_FAILED', 'PREVIEW_STALE', 'DB_BUSY'], emits: ['collection_changed'], permission: 'none', screens: ['browser'], backendPhase: 11 }),
 
   getStats: op({ kind: 'query', command: 'get_stats', errors: ['NOT_FOUND', 'DB_BUSY'], emits: [], permission: 'none', screens: ['stats'], backendPhase: 12 }),
-  getSettings: op({ kind: 'query', command: 'get_settings', errors: [], emits: [], permission: 'none', screens: ['settings', 'settingsAi', 'privacy', 'backup', 'shell', 'summary', 'study', 'card'], backendPhase: 12 }),
+  getSettings: op({ kind: 'query', command: 'get_settings', errors: [], emits: [], permission: 'none', screens: ['settings', 'settingsAi', 'privacy', 'backup', 'shell', 'summary', 'study', 'card', 'generationQueue'], backendPhase: 12 }),
   updateSettings: op({ kind: 'mutation', command: 'update_settings', errors: ['VALIDATION_FAILED', 'VERSION_CONFLICT'], emits: ['collection_changed'], permission: 'none', screens: ['settings', 'settingsAi', 'privacy', 'backup', 'onboarding', 'summary'], backendPhase: 12 }),
   setAiApiKey: op({ kind: 'mutation', command: 'set_ai_api_key', errors: ['VALIDATION_FAILED', 'PERMISSION_DENIED'], emits: ['collection_changed'], permission: 'secret', screens: ['settingsAi'], backendPhase: 13 }),
   downloadAiModel: op({ kind: 'mutation', command: 'download_ai_model', errors: ['VALIDATION_FAILED', 'PERMISSION_DENIED'], emits: ['collection_changed'], permission: 'network', screens: ['settingsAi'], backendPhase: 13 }),
   deleteAiModel: op({ kind: 'mutation', command: 'delete_ai_model', errors: ['VALIDATION_FAILED', 'PERMISSION_DENIED'], emits: ['collection_changed'], permission: 'none', screens: ['settingsAi'], backendPhase: 13 }),
-  requestNotificationPermission: op({ kind: 'mutation', command: 'request_notification_permission', errors: [], emits: ['collection_changed'], permission: 'notifications', screens: ['settings'], backendPhase: 15 }),
+  requestNotificationPermission: op({ kind: 'mutation', command: 'request_notification_permission', errors: [], emits: ['collection_changed'], permission: 'notifications', screens: ['settings', 'generationQueue'], backendPhase: 15 }),
   getOnboardingState: op({ kind: 'query', command: 'get_onboarding_state', errors: [], emits: [], permission: 'none', screens: ['onboarding', 'shell'], backendPhase: 8 }),
   completeOnboarding: op({ kind: 'job', command: 'complete_onboarding', errors: ['VALIDATION_FAILED', 'STORAGE_FULL'], emits: ['job_progress', 'collection_changed'], permission: 'none', screens: ['onboarding'], backendPhase: 8 }),
   previewReset: op({ kind: 'query', command: 'preview_reset', errors: ['DB_BUSY'], emits: [], permission: 'none', screens: ['privacy'], backendPhase: 12 }),
@@ -118,7 +121,7 @@ export const OPERATIONS = {
 
   getJobStatus: op({ kind: 'query', command: 'get_job_status', errors: ['NOT_FOUND'], emits: [], permission: 'none', screens: ['onboarding', 'transfer', 'backup', 'privacy', 'study', 'optimizer'], backendPhase: 7 }),
   cancelJob: op({ kind: 'mutation', command: 'cancel_job', errors: ['NOT_FOUND'], emits: ['job_progress'], permission: 'none', screens: ['onboarding', 'transfer', 'backup', 'privacy', 'optimizer'], backendPhase: 7 }),
-  onJobEvent: op({ kind: 'subscription', command: 'job_progress', errors: [], emits: [], permission: 'none', screens: ['onboarding', 'transfer', 'backup', 'privacy', 'study', 'card', 'optimizer'], backendPhase: 7 }),
+  onJobEvent: op({ kind: 'subscription', command: 'job_progress', errors: [], emits: [], permission: 'none', screens: ['onboarding', 'transfer', 'backup', 'privacy', 'study', 'card', 'optimizer', 'generationQueue'], backendPhase: 7 }),
   onCollectionChanged: op({ kind: 'subscription', command: 'collection_changed', errors: [], emits: [], permission: 'none', screens: ['shell'], backendPhase: 7 }),
 } as const satisfies Record<AppApiOperation, OperationSpec>
 

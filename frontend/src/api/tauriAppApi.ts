@@ -108,6 +108,8 @@ export function createTauriAppApi(invokeFn: InvokeFn = invoke, listenFn: ListenF
     addWordLink: call('addWordLink'),
     searchWords: call('searchWords'),
     generateAssociation: call('generateAssociation'),
+    getGenerationQueue: call('getGenerationQueue'),
+    updateGenerationQueue: call('updateGenerationQueue'),
     searchCards: call('searchCards'),
     previewBulkAction: call('previewBulkAction'),
     applyBulkAction: call('applyBulkAction'),

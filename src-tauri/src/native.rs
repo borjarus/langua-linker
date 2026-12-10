@@ -108,6 +108,14 @@ pub async fn take_launch_url<R: Runtime>(
     worker(move || platform::take_launch_url(&app)).await
 }
 
+/// The AI queue is generating (`waiting` requests after the running one) or stopped. On Android
+/// a foreground service shows an ongoing notification and keeps the process alive while the
+/// queue runs; elsewhere nothing happens (the app shows its own indicator). Called from the queue
+/// runner thread, never from the main thread.
+pub fn background_work<R: Runtime>(app: &tauri::AppHandle<R>, active: bool, waiting: u32) {
+    platform::background_work(app, active, waiting);
+}
+
 /// Mobile plugin calls block until the native side answers: never on the main thread.
 async fn worker<T: Send + 'static>(
     run: impl FnOnce() -> Result<T, ErrorDto> + Send + 'static,
@@ -164,6 +172,13 @@ mod platform {
             call(app, "takeLaunchUrl", serde_json::json!({})).unwrap_or_default();
         Ok(launch.url)
     }
+
+    pub fn background_work<R: Runtime>(app: &AppHandle<R>, active: bool, waiting: u32) {
+        let payload = serde_json::json!({ "active": active, "waiting": waiting });
+        if call::<R, serde_json::Value>(app, "backgroundWork", payload).is_err() {
+            tracing::warn!(active, "background work indicator not updated");
+        }
+    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -195,6 +210,8 @@ mod platform {
         let _ = super::LaunchUrl::default().url;
         Ok(None)
     }
+
+    pub fn background_work<R: Runtime>(_app: &AppHandle<R>, _active: bool, _waiting: u32) {}
 }
 
 #[cfg(test)]

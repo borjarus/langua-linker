@@ -589,7 +589,8 @@ fn phase12_inputs_deserialize_into_their_rust_dtos() {
 #[test]
 fn phase13_samples_round_trip_through_their_rust_dtos() {
     use langualinker_contracts::dto::{
-        AiModelInput, AiSettingsDto, GenerateAssociationInput, SetAiApiKeyInput,
+        AiModelInput, AiSettingsDto, GenerateAssociationInput, GenerationQueueDto,
+        SetAiApiKeyInput, UpdateGenerationQueueInput,
     };
     fn back<T: DeserializeOwned + Serialize>(input: &Value) -> Value {
         serde_json::to_value(serde_json::from_value::<T>(input.clone()).unwrap()).unwrap()
@@ -598,6 +599,8 @@ fn phase13_samples_round_trip_through_their_rust_dtos() {
     assert!(round_trips::<AiSettingsDto>("setAiApiKey") >= 1);
     assert!(round_trips::<AiSettingsDto>("downloadAiModel") >= 1);
     assert!(round_trips::<AiSettingsDto>("deleteAiModel") >= 1);
+    assert!(round_trips::<GenerationQueueDto>("getGenerationQueue") >= 1);
+    assert!(round_trips::<GenerationQueueDto>("updateGenerationQueue") >= 3);
     let samples = samples();
     let mut seen = 0;
     for call in samples["calls"].as_array().expect("calls") {
@@ -606,6 +609,7 @@ fn phase13_samples_round_trip_through_their_rust_dtos() {
             Some("generateAssociation") => back::<GenerateAssociationInput>(input),
             Some("setAiApiKey") => back::<SetAiApiKeyInput>(input),
             Some("downloadAiModel" | "deleteAiModel") => back::<AiModelInput>(input),
+            Some("updateGenerationQueue") => back::<UpdateGenerationQueueInput>(input),
             _ => continue,
         };
         assert_eq!(&read, input, "{}", call["operation"]);

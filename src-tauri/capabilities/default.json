@@ -46,6 +46,8 @@
     "allow-delete-ai-model",
     "allow-search-words",
     "allow-generate-association",
+    "allow-get-generation-queue",
+    "allow-update-generation-queue",
     "allow-search-cards",
     "allow-preview-bulk-action",
     "allow-apply-bulk-action",

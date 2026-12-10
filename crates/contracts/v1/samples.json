@@ -1,12 +1,12 @@
 {
-  "apiVersion": "1.15",
+  "apiVersion": "1.16",
   "calls": [
     {
       "operation": "getAppInfo",
       "command": "get_app_info",
       "args": [],
       "output": {
-        "apiVersion": "1.15",
+        "apiVersion": "1.16",
         "appName": "LanguaLinker",
         "appVersion": "0.1.0",
         "mode": "demo"
@@ -55,7 +55,7 @@
       "args": [],
       "output": {
         "appVersion": "0.1.0",
-        "apiVersion": "1.15",
+        "apiVersion": "1.16",
         "schemaVersion": null,
         "fsrsVersion": "FSRS-6",
         "contentVersion": "2026.02-demo",
@@ -2400,11 +2400,142 @@
       }
     },
     {
+      "operation": "getGenerationQueue",
+      "command": "get_generation_queue",
+      "args": [],
+      "output": {
+        "paused": false,
+        "running": false,
+        "items": [
+          {
+            "requestId": "90014",
+            "noteId": "90009",
+            "front": "der Vertrag",
+            "deckName": "Niemiecki — słówka A1",
+            "cardId": "90010",
+            "extended": false,
+            "status": "done",
+            "error": null,
+            "attempts": 1,
+            "model": "demo-mnemonic-v1",
+            "createdAt": "2026-03-02T08:00:13.300Z",
+            "updatedAt": "2026-03-02T08:00:13.300Z"
+          }
+        ],
+        "callsToday": 0,
+        "dailyLimit": 100
+      }
+    },
+    {
+      "operation": "updateGenerationQueue",
+      "command": "update_generation_queue",
+      "args": [
+        {
+          "operationId": "contract-22",
+          "action": "pause",
+          "requestId": null
+        }
+      ],
+      "output": {
+        "paused": true,
+        "running": false,
+        "items": [
+          {
+            "requestId": "90014",
+            "noteId": "90009",
+            "front": "der Vertrag",
+            "deckName": "Niemiecki — słówka A1",
+            "cardId": "90010",
+            "extended": false,
+            "status": "done",
+            "error": null,
+            "attempts": 1,
+            "model": "demo-mnemonic-v1",
+            "createdAt": "2026-03-02T08:00:13.300Z",
+            "updatedAt": "2026-03-02T08:00:13.300Z"
+          }
+        ],
+        "callsToday": 0,
+        "dailyLimit": 100
+      }
+    },
+    {
+      "operation": "updateGenerationQueue",
+      "command": "update_generation_queue",
+      "args": [
+        {
+          "operationId": "contract-23",
+          "action": "resume",
+          "requestId": null
+        }
+      ],
+      "output": {
+        "paused": false,
+        "running": false,
+        "items": [
+          {
+            "requestId": "90014",
+            "noteId": "90009",
+            "front": "der Vertrag",
+            "deckName": "Niemiecki — słówka A1",
+            "cardId": "90010",
+            "extended": false,
+            "status": "done",
+            "error": null,
+            "attempts": 1,
+            "model": "demo-mnemonic-v1",
+            "createdAt": "2026-03-02T08:00:13.300Z",
+            "updatedAt": "2026-03-02T08:00:13.300Z"
+          }
+        ],
+        "callsToday": 0,
+        "dailyLimit": 100
+      }
+    },
+    {
+      "operation": "updateGenerationQueue",
+      "command": "update_generation_queue",
+      "args": [
+        {
+          "operationId": "contract-24",
+          "action": "retry",
+          "requestId": "90014"
+        }
+      ],
+      "error": {
+        "code": "VALIDATION_FAILED",
+        "messageKey": "errors.VALIDATION_FAILED",
+        "retryable": false,
+        "details": {
+          "field": "requestId",
+          "reason": "status"
+        }
+      }
+    },
+    {
+      "operation": "updateGenerationQueue",
+      "command": "update_generation_queue",
+      "args": [
+        {
+          "operationId": "contract-25",
+          "action": "clearFinished",
+          "requestId": null
+        }
+      ],
+      "output": {
+        "paused": false,
+        "running": false,
+        "items": [],
+        "callsToday": 0,
+        "dailyLimit": 100
+      }
+    },
+    {
       "operation": "deleteNote",
       "command": "delete_note",
       "args": [
         {
-          "operationId": "contract-22",
+          "operationId": "contract-26",
           "noteId": "90009",
           "expectedVersion": 1
         }
@@ -2543,7 +2674,7 @@
       "command": "resolve_word_link",
       "args": [
         {
-          "operationId": "contract-23",
+          "operationId": "contract-27",
           "linkId": "5119",
           "wordNoteId": "101"
         }
@@ -2572,7 +2703,7 @@
       "command": "add_word_link",
       "args": [
         {
-          "operationId": "contract-24",
+          "operationId": "contract-28",
           "sentenceNoteId": "116",
           "startIndex": 0,
           "endIndex": 3,
@@ -2733,7 +2864,7 @@
         ],
         "nextCursor": "5",
         "total": 13,
-        "filterVersion": "25:[\"\",\"1\",null,[],[],\"due\",\"asc\"]"
+        "filterVersion": "28:[\"\",\"1\",null,[],[],\"due\",\"asc\"]"
       }
     },
     {
@@ -2766,7 +2897,7 @@
       "command": "apply_bulk_action",
       "args": [
         {
-          "operationId": "contract-25",
+          "operationId": "contract-29",
           "selection": {
             "kind": "ids",
             "cardIds": [
@@ -3504,7 +3635,7 @@
       "command": "update_settings",
       "args": [
         {
-          "operationId": "contract-26",
+          "operationId": "contract-30",
           "expectedVersion": 1,
           "patch": {
             "dailyGoal": 25
@@ -3616,7 +3747,7 @@
       "command": "set_ai_api_key",
       "args": [
         {
-          "operationId": "contract-27",
+          "operationId": "contract-31",
           "apiKey": "contract-test-key"
         }
       ],
@@ -3701,7 +3832,7 @@
       "command": "download_ai_model",
       "args": [
         {
-          "operationId": "contract-28",
+          "operationId": "contract-32",
           "modelId": "bielik-1.5b-associations-v1"
         }
       ],
@@ -3786,7 +3917,7 @@
       "command": "delete_ai_model",
       "args": [
         {
-          "operationId": "contract-29",
+          "operationId": "contract-33",
           "modelId": "bielik-1.5b-associations-v1"
         }
       ],
@@ -3871,7 +4002,7 @@
       "command": "request_notification_permission",
       "args": [
         {
-          "operationId": "contract-30"
+          "operationId": "contract-34"
         }
       ],
       "output": {
@@ -4034,7 +4165,7 @@
       "command": "complete_onboarding",
       "args": [
         {
-          "operationId": "contract-31",
+          "operationId": "contract-35",
           "nativeLanguage": "pl",
           "targetLanguages": [
             "de",
@@ -4185,7 +4316,7 @@
         "targetDeckId": "1",
         "targetDeckName": "Niemiecki — słówka A1",
         "newDecks": [],
-        "previewToken": "import-33-1"
+        "previewToken": "import-36-1"
       }
     },
     {
@@ -4193,8 +4324,8 @@
       "command": "commit_import",
       "args": [
         {
-          "operationId": "contract-32",
-          "previewToken": "import-33-1"
+          "operationId": "contract-36",
+          "previewToken": "import-36-1"
         }
       ],
       "output": {
@@ -4336,7 +4467,7 @@
         "targetDeckId": "1",
         "targetDeckName": "Niemiecki — słówka A1",
         "newDecks": [],
-        "previewToken": "import-35-2"
+        "previewToken": "import-38-2"
       }
     },
     {
@@ -4344,8 +4475,8 @@
       "command": "commit_import",
       "args": [
         {
-          "operationId": "contract-33",
-          "previewToken": "import-35-2"
+          "operationId": "contract-37",
+          "previewToken": "import-38-2"
         }
       ],
       "output": {
@@ -4458,7 +4589,7 @@
             "line": 4
           }
         ],
-        "previewToken": "deck-preview-37-90044",
+        "previewToken": "deck-preview-40-90044",
         "decks": [
           {
             "deckGuid": "anki-deck-demo-moje-slowka",
@@ -4481,8 +4612,8 @@
       "command": "commit_deck_import",
       "args": [
         {
-          "operationId": "contract-34",
-          "previewToken": "deck-preview-37-90044"
+          "operationId": "contract-38",
+          "previewToken": "deck-preview-40-90044"
         }
       ],
       "output": {
@@ -4535,7 +4666,7 @@
       "command": "export_deck",
       "args": [
         {
-          "operationId": "contract-35",
+          "operationId": "contract-39",
           "deckId": "1",
           "format": "csv",
           "includeScheduling": true
@@ -4593,7 +4724,7 @@
       "command": "share_file",
       "args": [
         {
-          "operationId": "contract-36",
+          "operationId": "contract-40",
           "target": {
             "kind": "export",
             "jobId": "job-90053"
@@ -4643,7 +4774,7 @@
       "command": "create_backup",
       "args": [
         {
-          "operationId": "contract-37"
+          "operationId": "contract-41"
         }
       ],
       "output": {
@@ -4733,7 +4864,7 @@
       "command": "delete_backup",
       "args": [
         {
-          "operationId": "contract-38",
+          "operationId": "contract-42",
           "backupId": "backup-90055"
         }
       ],
@@ -4772,7 +4903,7 @@
       "command": "share_file",
       "args": [
         {
-          "operationId": "contract-39",
+          "operationId": "contract-43",
           "target": {
             "kind": "backup",
             "backupId": "backup-3"
@@ -4830,7 +4961,7 @@
         },
         "compatible": true,
         "issues": [],
-        "previewToken": "restore-46-3"
+        "previewToken": "restore-49-3"
       }
     },
     {
@@ -4838,8 +4969,8 @@
       "command": "restore_backup",
       "args": [
         {
-          "operationId": "contract-40",
-          "previewToken": "restore-46-3"
+          "operationId": "contract-44",
+          "previewToken": "restore-49-3"
         }
       ],
       "output": {
@@ -4899,7 +5030,7 @@
         },
         "confirmationPhrase": "RESETUJ POSTĘP",
         "latestBackupAt": "2026-03-02T08:02:13.300Z",
-        "previewToken": "reset-48-progress"
+        "previewToken": "reset-51-progress"
       }
     },
     {
@@ -4907,8 +5038,8 @@
       "command": "reset_collection",
       "args": [
         {
-          "operationId": "contract-41",
-          "previewToken": "reset-48-progress",
+          "operationId": "contract-45",
+          "previewToken": "reset-51-progress",
           "safetyBackupId": null,
           "confirmationPhrase": "RESETUJ POSTĘP"
         }

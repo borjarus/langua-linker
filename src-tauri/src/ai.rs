@@ -4,12 +4,16 @@
 
 use langualinker_application::AppError;
 use langualinker_application::llm::GenerationMode;
+use langualinker_application::llm::queue::{
+    GenerationQueue, QueueAction, QueueItem, QueueItemStatus,
+};
 use langualinker_application::repositories::{RecordedOperation, UnitOfWork};
 use langualinker_application::settings::{self as app_settings, AI_KEY_SECRET};
 use langualinker_contracts::ErrorDto;
 use langualinker_contracts::dto::{
-    AiModelInput, AiSettingsDto, AssociationMode, GenerateAssociationInput, JobDto,
-    SetAiApiKeyInput,
+    AiModelInput, AiSettingsDto, AssociationMode, GenerateAssociationInput, GenerationQueueAction,
+    GenerationQueueDto, GenerationQueueItemDto, GenerationQueueStatus, JobDto, SetAiApiKeyInput,
+    UpdateGenerationQueueInput,
 };
 use langualinker_domain::{NoteId, ValidationError};
 use serde_json::Value;
@@ -19,10 +23,10 @@ use std::sync::Arc;
 
 use langualinker_application::ports::CollectionScope;
 
-use crate::backend::{Backend, Collection, job_dto};
+use crate::backend::{Backend, Collection, error_dto, iso, job_dto};
 use crate::commands::{blocking, operation_id, parse_input};
 use crate::settings::read_settings;
-use crate::study::{app_error, emit, id};
+use crate::study::{app_error, emit, id, text_id};
 
 const OP_SET_AI_KEY: &str = "setAiApiKey";
 const MIN_KEY_CHARS: usize = 8;
@@ -48,6 +52,86 @@ pub async fn generate_association(
             .and_then(|job| job_dto(&job))
     })
     .await
+}
+
+/// The AI generation queue (contract 1.16).
+#[tauri::command]
+pub async fn get_generation_queue(
+    backend: State<'_, Backend>,
+) -> Result<GenerationQueueDto, ErrorDto> {
+    let llm = backend.collection()?.llm.clone();
+    blocking(move || llm.queue().map(queue_dto).map_err(app_error)).await
+}
+
+/// Pauses, resumes, cancels, retries, regenerates or moves a request (contract 1.16).
+#[tauri::command]
+pub async fn update_generation_queue(
+    backend: State<'_, Backend>,
+    input: Value,
+) -> Result<GenerationQueueDto, ErrorDto> {
+    let input: UpdateGenerationQueueInput = parse_input(input)?;
+    operation_id(&input.operation_id)?;
+    let request = || -> Result<i64, ErrorDto> {
+        let value = input
+            .request_id
+            .as_deref()
+            .ok_or_else(|| app_error(ValidationError::new("requestId", "required").into()))?;
+        id("requestId", value)
+    };
+    let action = match input.action {
+        GenerationQueueAction::Pause => QueueAction::Pause,
+        GenerationQueueAction::Resume => QueueAction::Resume,
+        GenerationQueueAction::ClearFinished => QueueAction::ClearFinished,
+        GenerationQueueAction::Cancel => QueueAction::Cancel(request()?),
+        GenerationQueueAction::Retry => QueueAction::Retry(request()?),
+        GenerationQueueAction::Regenerate => QueueAction::Regenerate(request()?),
+        GenerationQueueAction::MoveUp => QueueAction::MoveUp(request()?),
+        GenerationQueueAction::MoveDown => QueueAction::MoveDown(request()?),
+        GenerationQueueAction::MoveTop => QueueAction::MoveTop(request()?),
+        GenerationQueueAction::MoveBottom => QueueAction::MoveBottom(request()?),
+    };
+    let llm = backend.collection()?.llm.clone();
+    blocking(move || {
+        llm.queue_action(&input.operation_id, action)
+            .map(queue_dto)
+            .map_err(app_error)
+    })
+    .await
+}
+
+fn queue_dto(queue: GenerationQueue) -> GenerationQueueDto {
+    GenerationQueueDto {
+        paused: queue.paused,
+        running: queue.running,
+        items: queue.items.into_iter().map(queue_item_dto).collect(),
+        calls_today: queue.calls_today,
+        daily_limit: queue.daily_limit,
+    }
+}
+
+fn queue_item_dto(item: QueueItem) -> GenerationQueueItemDto {
+    GenerationQueueItemDto {
+        request_id: text_id(item.request_id),
+        note_id: text_id(item.note_id.0),
+        front: item.front,
+        deck_name: item.deck_name,
+        card_id: item.card_id.map(|card| text_id(card.0)),
+        extended: item.extended,
+        status: match item.status {
+            QueueItemStatus::Running => GenerationQueueStatus::Running,
+            QueueItemStatus::Waiting => GenerationQueueStatus::Waiting,
+            QueueItemStatus::OfflineQueued => GenerationQueueStatus::OfflineQueued,
+            QueueItemStatus::Failed => GenerationQueueStatus::Failed,
+            QueueItemStatus::Blocked => GenerationQueueStatus::Blocked,
+            QueueItemStatus::Done => GenerationQueueStatus::Done,
+            QueueItemStatus::Cancelled => GenerationQueueStatus::Cancelled,
+        },
+        error: item.error.as_ref().map(error_dto),
+        attempts: item.attempts,
+        model: item.model,
+        created_at: iso(item.created_at),
+        updated_at: iso(item.updated_at),
+    }
 }
 
 /// A key is one token of printable characters; it is never echoed back, not even in errors.

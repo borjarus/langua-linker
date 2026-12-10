@@ -127,6 +127,7 @@
 
   const LINKS: { target: RouteTarget; label: TranslationKey; icon: IconName; devOnly?: boolean }[] = [
     { target: { name: 'settingsAi' }, label: 'routes.settingsAi', icon: 'sparkles' },
+    { target: { name: 'settingsQueue' }, label: 'routes.settingsQueue', icon: 'clock' },
     { target: { name: 'settingsPrivacy' }, label: 'routes.settingsPrivacy', icon: 'info' },
     { target: { name: 'settingsTransfer' }, label: 'routes.settingsTransfer', icon: 'copy' },
     { target: { name: 'settingsBackup' }, label: 'routes.settingsBackup', icon: 'folder' },

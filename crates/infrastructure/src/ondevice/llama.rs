@@ -23,6 +23,8 @@ use super::LocalEngine;
 
 const MAX_THREADS: usize = 4;
 const TOP_P: f32 = 0.9;
+/// Prompt tokens decoded between two looks at `cancelled`.
+const PROMPT_CHUNK: usize = 32;
 
 fn backend() -> Option<&'static LlamaBackend> {
     static BACKEND: OnceLock<Option<LlamaBackend>> = OnceLock::new();
@@ -98,15 +100,24 @@ impl LocalEngine for LlamaEngine {
             .new_context(backend, params)
             .map_err(|_| LlmFailure::Unavailable { status: 0 })?;
 
+        // The prompt goes in in chunks: reading a long prompt takes tens of seconds on a phone,
+        // and a pause or cancel should not wait for all of it.
         let mut batch = LlamaBatch::new(context, 1);
         let last = tokens.len() - 1;
-        for (position, token) in tokens.iter().enumerate() {
-            batch
-                .add(*token, position as i32, &[0], position == last)
-                .map_err(|_| LlmFailure::Malformed)?;
+        for (chunk, part) in tokens.chunks(PROMPT_CHUNK).enumerate() {
+            if cancelled() {
+                return Err(LlmFailure::Cancelled);
+            }
+            batch.clear();
+            for (offset, token) in part.iter().enumerate() {
+                let position = chunk * PROMPT_CHUNK + offset;
+                batch
+                    .add(*token, position as i32, &[0], position == last)
+                    .map_err(|_| LlmFailure::Malformed)?;
+            }
+            ctx.decode(&mut batch)
+                .map_err(|_| LlmFailure::Unavailable { status: 0 })?;
         }
-        ctx.decode(&mut batch)
-            .map_err(|_| LlmFailure::Unavailable { status: 0 })?;
 
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

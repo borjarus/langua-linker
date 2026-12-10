@@ -176,6 +176,13 @@ export async function recordContractSamples(raw: AppApi): Promise<ContractSample
   await api.searchWords({ targetLanguage: 'de', text: 'Tee', limit: 5 })
   const generation = await api.generateAssociation({ operationId: operationId(), noteId: saved.note.id, variants: 1 })
   await finish(generation)
+  const queue = await api.getGenerationQueue()
+  const generated = required(queue.items.find((item) => item.status === 'done'), 'generated request')
+  await api.updateGenerationQueue({ operationId: operationId(), action: 'pause', requestId: null })
+  await api.updateGenerationQueue({ operationId: operationId(), action: 'resume', requestId: null })
+  // A finished request cannot be retried (VALIDATION_FAILED sample).
+  await api.updateGenerationQueue({ operationId: operationId(), action: 'retry', requestId: generated.requestId }).catch(() => null)
+  await api.updateGenerationQueue({ operationId: operationId(), action: 'clearFinished', requestId: null })
   await api.deleteNote({ operationId: operationId(), noteId: saved.note.id, expectedVersion: saved.note.version })
 
   // A sentence with a word link, found without recording the search.

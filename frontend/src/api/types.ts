@@ -93,6 +93,11 @@ import type {
   SetFavoriteAssociationInput,
   GenerateAssociationInput,
   AssociationMode,
+  GenerationQueueStatus,
+  GenerationQueueItemDto,
+  GenerationQueueDto,
+  GenerationQueueAction,
+  UpdateGenerationQueueInput,
   SetAiApiKeyInput,
   ResolveWordLinkInput,
   AddWordLinkInput,
@@ -279,6 +284,11 @@ export type {
   SetFavoriteAssociationInput,
   GenerateAssociationInput,
   AssociationMode,
+  GenerationQueueStatus,
+  GenerationQueueItemDto,
+  GenerationQueueDto,
+  GenerationQueueAction,
+  UpdateGenerationQueueInput,
   SetAiApiKeyInput,
   ResolveWordLinkInput,
   AddWordLinkInput,
@@ -400,7 +410,7 @@ export type {
   ExportLossDto,
 }
 
-export const API_VERSION = '1.15'
+export const API_VERSION = '1.16'
 
 /** Equal sets of members: guards runtime lists against the Rust enums. */
 type SameMembers<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false

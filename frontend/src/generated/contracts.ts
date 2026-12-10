@@ -432,6 +432,53 @@ mode?: AssociationMode, };
 
 export type AssociationMode = "basic" | "extended" | "both";
 
+export type GenerationQueueStatus = "running" | "waiting" | "offlineQueued" | "failed" | "blocked" | "done" | "cancelled";
+
+export type GenerationQueueItemDto = { requestId: string, noteId: string, 
+/**
+ * The word or sentence (one line, at most 120 characters).
+ */
+front: string, deckName: string, 
+/**
+ * The note's first card, which the queue opens; `null` when the note or its cards are gone.
+ */
+cardId: string | null, 
+/**
+ * The answer becomes the extended text of an association.
+ */
+extended: boolean, status: GenerationQueueStatus, 
+/**
+ * Why a failed or blocked request stopped.
+ */
+error: ErrorDto | null, 
+/**
+ * Provider calls made for it.
+ */
+attempts: number, model: string, createdAt: string, updatedAt: string, };
+
+export type GenerationQueueDto = { paused: boolean, 
+/**
+ * A request is being generated now.
+ */
+running: boolean, 
+/**
+ * Running, then waiting in run order, then failed, then the newest finished ones (at most
+ * 100; "clear finished" hides them).
+ */
+items: Array<GenerationQueueItemDto>, 
+/**
+ * Provider calls today and the local daily limit.
+ */
+callsToday: number, dailyLimit: number, };
+
+export type GenerationQueueAction = "pause" | "resume" | "cancel" | "retry" | "regenerate" | "moveUp" | "moveDown" | "moveTop" | "moveBottom" | "clearFinished";
+
+export type UpdateGenerationQueueInput = { operationId: string, action: GenerationQueueAction, 
+/**
+ * Required by every action but `pause`, `resume` and `clearFinished`.
+ */
+requestId: string | null, };
+
 export type SetAiApiKeyInput = { operationId: string, 
 /**
  * Written to the platform SecretStore; `null` removes the key. Never read back.

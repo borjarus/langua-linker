@@ -100,6 +100,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "deck_limit_weight",
         sql: include_str!("../../migrations/0010_deck_limit_weight.sql"),
     },
+    Migration {
+        version: 11,
+        name: "llm_queue",
+        sql: include_str!("../../migrations/0011_llm_queue.sql"),
+    },
 ];
 
 /// Highest schema version this build understands.
@@ -645,7 +650,7 @@ mod tests {
         let mut conn = memory();
         migrate(&mut conn, None, &MIGRATIONS[..9], 1).unwrap();
         insert_deck(&conn);
-        let report = migrate(&mut conn, None, MIGRATIONS, 2).unwrap();
+        let report = migrate(&mut conn, None, &MIGRATIONS[..10], 2).unwrap();
         assert_eq!((report.from_version, report.to_version), (9, 10));
         let (limit, weight): (Option<i64>, i64) = conn
             .query_row("SELECT daily_limit, weight FROM decks", [], |row| {
@@ -660,6 +665,39 @@ mod tests {
         assert!(conn.execute("UPDATE decks SET weight = 0", []).is_err());
         assert!(
             conn.execute("UPDATE decks SET daily_limit = 0", [])
+                .is_err()
+        );
+    }
+
+    /// v10 → v11: existing outbox rows keep their order (position = id); finished ones leave
+    /// the queue screen, open ones stay on it.
+    #[test]
+    fn v10_collection_upgrades_to_the_generation_queue() {
+        let mut conn = memory();
+        migrate(&mut conn, None, &MIGRATIONS[..10], 1).unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = OFF").unwrap();
+        for (id, status) in [(3, "queued"), (5, "done"), (7, "failed"), (9, "dismissed")] {
+            conn.execute(
+                "INSERT INTO llm_requests (id, note_id, operation_id, variant, status,
+                     prompt_kind, prompt_version, provider, model, cache_key, source_hash,
+                     created_at, updated_at)
+                 VALUES (?1, 1, ?1, 0, ?2, 'word', 'v1', 'p', 'm', ?1, 'h', 0, 0)",
+                rusqlite::params![id, status],
+            )
+            .unwrap();
+        }
+        let report = migrate(&mut conn, None, MIGRATIONS, 2).unwrap();
+        assert_eq!((report.from_version, report.to_version), (10, 11));
+        let rows: Vec<(i64, i64, i64)> = conn
+            .prepare("SELECT id, queue_position, archived FROM llm_requests ORDER BY id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(rows, [(3, 3, 0), (5, 5, 1), (7, 7, 0), (9, 9, 1)]);
+        assert!(
+            conn.execute("UPDATE llm_requests SET archived = 2", [])
                 .is_err()
         );
     }

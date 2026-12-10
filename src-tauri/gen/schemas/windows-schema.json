@@ -2325,6 +2325,12 @@
           "markdownDescription": "Enables the get_editor_data command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_generation_queue command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-generation-queue",
+          "markdownDescription": "Enables the get_generation_queue command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_grammar command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-grammar",
@@ -2595,6 +2601,12 @@
           "markdownDescription": "Enables the update_deck command without any pre-configured scope."
         },
         {
+          "description": "Enables the update_generation_queue command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-generation-queue",
+          "markdownDescription": "Enables the update_generation_queue command without any pre-configured scope."
+        },
+        {
           "description": "Enables the update_note_content command without any pre-configured scope.",
           "type": "string",
           "const": "allow-update-note-content",
@@ -2773,6 +2785,12 @@
           "type": "string",
           "const": "deny-get-editor-data",
           "markdownDescription": "Denies the get_editor_data command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_generation_queue command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-generation-queue",
+          "markdownDescription": "Denies the get_generation_queue command without any pre-configured scope."
         },
         {
           "description": "Denies the get_grammar command without any pre-configured scope.",
@@ -3043,6 +3061,12 @@
           "type": "string",
           "const": "deny-update-deck",
           "markdownDescription": "Denies the update_deck command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_generation_queue command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-generation-queue",
+          "markdownDescription": "Denies the update_generation_queue command without any pre-configured scope."
         },
         {
           "description": "Denies the update_note_content command without any pre-configured scope.",

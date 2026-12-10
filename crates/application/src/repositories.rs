@@ -813,6 +813,20 @@ pub struct LlmRequestRow {
     pub error_code: Option<String>,
     pub created_at: TimestampMs,
     pub updated_at: TimestampMs,
+    /// Order of queued rows (lowest runs first; schema v11).
+    pub queue_position: i64,
+}
+
+/// An outbox row on the queue screen, with the note text it was asked for (schema v11).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LlmQueueRow {
+    pub row: LlmRequestRow,
+    /// Front of the note (empty when the note is gone).
+    pub front: String,
+    /// Name of the deck of the note's first card (empty when unknown).
+    pub deck_name: String,
+    /// The note's first card that is not deleted, to open from the queue.
+    pub card_id: Option<CardId>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -865,8 +879,21 @@ pub trait LlmRepository {
     ) -> AppResult<Vec<LlmRequestRow>>;
     /// Rows a card shows as placeholders: queued, sending, failed and blocked, oldest first.
     fn visible_llm_requests(&mut self, note: NoteId) -> AppResult<Vec<LlmRequestRow>>;
-    /// Queued rows whose retry time has come (or that have none), oldest first.
+    /// Queued rows whose retry time has come (or that have none), in queue order.
     fn due_llm_requests(&mut self, now: TimestampMs, limit: u32) -> AppResult<Vec<i64>>;
+    /// Earliest retry time of a queued row that waits for something other than the network
+    /// (an extended row waiting for its short row, a retry pause).
+    fn earliest_llm_retry(&mut self) -> AppResult<Option<TimestampMs>>;
+    /// Rows the queue screen shows: every row not archived, open ones first, then the newest
+    /// finished ones (at most `finished_limit`).
+    fn llm_queue(&mut self, finished_limit: u32) -> AppResult<Vec<LlmQueueRow>>;
+    /// Queued rows in queue order.
+    fn queued_llm_requests(&mut self) -> AppResult<Vec<LlmRequestRow>>;
+    fn set_llm_queue_position(&mut self, id: i64, position: i64) -> AppResult<()>;
+    /// One past the highest queue position (a new or retried row goes to the end).
+    fn next_llm_queue_position(&mut self) -> AppResult<i64>;
+    /// Hides finished rows (done, dismissed) from the queue screen. Returns how many.
+    fn archive_finished_llm_requests(&mut self) -> AppResult<u64>;
     fn update_llm_request(&mut self, row: &LlmRequestRow, at: TimestampMs) -> AppResult<()>;
     /// Cache keys the note already used: its associations (deleted ones too) and its requests.
     fn used_cache_keys(&mut self, note: NoteId) -> AppResult<Vec<String>>;

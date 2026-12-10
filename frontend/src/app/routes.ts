@@ -15,6 +15,7 @@ export const ROUTE_PATTERNS = {
   grammar: '/grammar',
   settings: '/settings',
   settingsAi: '/settings/ai',
+  settingsQueue: '/settings/ai-queue',
   settingsPrivacy: '/settings/privacy',
   settingsAbout: '/settings/about',
   settingsTransfer: '/settings/transfer',
@@ -140,7 +141,7 @@ export function href(target: RouteTarget): string {
 }
 
 /** Routes reachable from outside the app (notifications, shared links). Everything else is rejected. */
-const DEEP_LINK_ROUTES: ReadonlySet<RouteName> = new Set(['home', 'deck', 'study', 'card', 'stats', 'settings'])
+const DEEP_LINK_ROUTES: ReadonlySet<RouteName> = new Set(['home', 'deck', 'study', 'card', 'stats', 'settings', 'settingsQueue'])
 const DEEP_LINK_SCHEME = 'langualinker:'
 
 /**

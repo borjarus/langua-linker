@@ -12,6 +12,7 @@
   import AiSettingsScreen from '../features/settings/AiSettingsScreen.svelte'
   import AttributionsScreen from '../features/settings/AttributionsScreen.svelte'
   import BackupScreen from '../features/settings/BackupScreen.svelte'
+  import GenerationQueueScreen from '../features/settings/GenerationQueueScreen.svelte'
   import PrivacyScreen from '../features/settings/PrivacyScreen.svelte'
   import SettingsScreen from '../features/settings/SettingsScreen.svelte'
   import TransferScreen from '../features/settings/TransferScreen.svelte'
@@ -55,6 +56,8 @@
     <SettingsScreen />
   {:else if route.name === 'settingsAi'}
     <AiSettingsScreen />
+  {:else if route.name === 'settingsQueue'}
+    <GenerationQueueScreen />
   {:else if route.name === 'settingsPrivacy'}
     <PrivacyScreen />
   {:else if route.name === 'settingsAbout'}

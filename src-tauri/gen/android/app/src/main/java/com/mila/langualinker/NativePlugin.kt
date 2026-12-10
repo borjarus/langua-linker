@@ -22,6 +22,8 @@ import java.util.Locale
  * Native adapters of plan Phase 15 (ADR-20), registered from Rust (`src-tauri/src/native.rs`):
  * - text to speech through the system `TextToSpeech` engine (Android WebView has no Web Speech
  *   API, ADR-12), with transient audio focus and a stop when the app leaves the foreground;
+ * - the AI generation queue indicator: a foreground service with an ongoing notification while
+ *   the Rust queue runner works ([GenerationService]);
  * - the deep link a reminder carries: `tauri-plugin-notification` puts the notification JSON on
  *   the launch intent, and its own tap event is lost on a cold start (no JS listener yet), so the
  *   URL is kept here until the WebView asks for it.
@@ -74,6 +76,12 @@ class NativePlugin(private val activity: Activity) : Plugin(activity), TextToSpe
   }
 
   private fun capture(intent: Intent) {
+    // The generation notification opens the queue screen.
+    val own = intent.getStringExtra(GenerationService.EXTRA_URL)
+    if (own == GenerationService.QUEUE_URL) {
+      launchUrl = own
+      return
+    }
     val json = intent.getStringExtra(NOTIFICATION_OBJECT_KEY)
     val url = json?.let {
       try {
@@ -159,6 +167,16 @@ class NativePlugin(private val activity: Activity) : Plugin(activity), TextToSpe
   fun stopSpeech(invoke: Invoke) {
     tts?.stop()
     releaseFocus()
+    invoke.resolve()
+  }
+
+  /** The AI queue runs (`active`, `waiting` requests after the running one) or stopped. */
+  @Command
+  fun backgroundWork(invoke: Invoke) {
+    val args = invoke.getArgs()
+    val active = args.optBoolean("active", false)
+    val waiting = args.optInt("waiting", 0).coerceAtLeast(0)
+    GenerationService.update(activity, active, waiting)
     invoke.resolve()
   }
 

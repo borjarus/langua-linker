@@ -184,6 +184,8 @@ fn configure<R: Runtime>(
         metrics::report_client_error,
         metrics::get_usage_metrics,
         ai::generate_association,
+        ai::get_generation_queue,
+        ai::update_generation_queue,
         ai::set_ai_api_key,
         diagnostics::probe_secret_store,
         diagnostics::probe_file_open,
@@ -598,7 +600,7 @@ mod tests {
         let window = main_window(&app);
         let about = invoke(&window, "get_about_info", serde_json::json!({})).unwrap();
         let about: AboutDto = serde_json::from_value(about).unwrap();
-        assert_eq!(about.schema_version, Some(10));
+        assert_eq!(about.schema_version, Some(11));
         assert_eq!(about.api_version, API_VERSION);
         assert_eq!(
             (about.fsrs_version.as_str(), about.content_version.as_str()),

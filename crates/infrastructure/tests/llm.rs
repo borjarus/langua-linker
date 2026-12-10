@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use langualinker_application::jobs::{JobEvent, JobId, JobRecord, JobService, JobStatus};
+use langualinker_application::llm::queue::{QueueAction, QueueItemStatus};
 use langualinker_application::llm::{self, GenerationMode, GenerationState, LlmService};
 use langualinker_application::ports::{
     ApiKey, Clock, CollectionScope, EventSink, LlmClient, LlmFailure, LlmProtocol, LlmRequest,
@@ -111,14 +112,19 @@ impl LlmClient for FakeLlm {
         &self,
         request: &LlmRequest,
         key: Option<&ApiKey>,
-        _: &dyn Fn() -> bool,
+        cancelled: &dyn Fn() -> bool,
     ) -> Result<LlmResponse, LlmFailure> {
         self.calls
             .lock()
             .unwrap()
             .push((request.clone(), key.map(|key| key.0.clone())));
-        if let Some(hook) = self.during_call.lock().unwrap().take() {
+        let hook = self.during_call.lock().unwrap().take();
+        if let Some(hook) = hook {
             hook();
+        }
+        // Like the real adapters: a stop requested during the call ends it.
+        if cancelled() {
+            return Err(LlmFailure::Cancelled);
         }
         let next = self.script.lock().unwrap().pop_front();
         next.unwrap_or_else(|| {
@@ -1013,4 +1019,233 @@ fn an_unusable_extended_answer_fails_its_placeholder_only() {
     assert_eq!(content.generations.len(), 1);
     assert!(content.generations[0].extended);
     assert_eq!(content.generations[0].state, GenerationState::Error);
+}
+
+// ---------------------------------------------------------------- queue screen (contract 1.16)
+
+impl Fixture {
+    fn act(&self, action: QueueAction) -> llm::queue::GenerationQueue {
+        self.service.queue_action("op-queue", action).unwrap()
+    }
+
+    /// Fronts of the notes in the order the provider was called.
+    fn called_fronts(&self) -> Vec<String> {
+        self.llm
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(request, _)| request.user.clone())
+            .collect()
+    }
+}
+
+#[test]
+fn requests_run_one_at_a_time_in_the_order_the_learner_set() {
+    let f = Fixture::new();
+    f.enable_ai();
+    let notes = [
+        f.word("der Hund", "pies"),
+        f.word("die Katze", "kot"),
+        f.word("das Pferd", "koń"),
+    ];
+    let paused = f.act(QueueAction::Pause);
+    assert!(paused.paused);
+    let jobs: Vec<JobRecord> = notes
+        .iter()
+        .enumerate()
+        .map(|(index, note)| {
+            f.service
+                .generate(&format!("op-{index}"), *note, 1)
+                .unwrap()
+        })
+        .collect();
+    let queue = f.service.queue().unwrap();
+    assert!(!queue.running);
+    assert_eq!(queue.items.len(), 3);
+    assert!(
+        queue
+            .items
+            .iter()
+            .all(|item| item.status == QueueItemStatus::Waiting)
+    );
+    assert_eq!(queue.items[0].front, "der Hund");
+    assert_eq!(queue.items[0].deck_name, "Niemiecki");
+    // The queue opens the note's forward card.
+    let note = notes[0];
+    let forward =
+        f.db.read(move |tx| {
+            Ok(tx
+                .cards_of_note(note)?
+                .into_iter()
+                .min_by_key(|card| card.template_ordinal))
+        })
+        .unwrap()
+        .map(|card| card.id);
+    assert!(forward.is_some());
+    assert_eq!(queue.items[0].card_id, forward);
+    let last = queue.items[2].request_id;
+    let first = queue.items[0].request_id;
+    let moved = f.act(QueueAction::MoveTop(last));
+    assert_eq!(moved.items[0].front, "das Pferd");
+    let moved = f.act(QueueAction::MoveDown(first));
+    let order: Vec<&str> = moved.items.iter().map(|item| item.front.as_str()).collect();
+    assert_eq!(order, ["das Pferd", "die Katze", "der Hund"]);
+    // Only waiting requests move.
+    let error = f
+        .service
+        .queue_action("op-x", QueueAction::MoveUp(999))
+        .unwrap_err();
+    assert_eq!(error.code(), "VALIDATION_FAILED");
+    assert_eq!(f.llm.count(), 0, "nothing runs while paused");
+
+    let resumed = f.act(QueueAction::Resume);
+    assert!(!resumed.paused);
+    for job in &jobs {
+        assert_eq!(f.wait(job).status, JobStatus::Succeeded);
+    }
+    let called = f.called_fronts();
+    assert_eq!(called.len(), 3);
+    for (call, front) in called.iter().zip(["das Pferd", "die Katze", "der Hund"]) {
+        assert!(call.contains(front), "{call} should ask for {front}");
+    }
+    let done = f.service.queue().unwrap();
+    assert!(
+        done.items
+            .iter()
+            .all(|item| item.status == QueueItemStatus::Done)
+    );
+    assert_eq!(done.calls_today, 3);
+}
+
+#[test]
+fn pausing_interrupts_the_running_request_and_keeps_it_queued() {
+    let f = Fixture::new();
+    f.enable_ai();
+    let note = f.word("der Baum", "drzewo");
+    let service = f.service.clone();
+    *f.llm.during_call.lock().unwrap() = Some(Box::new(move || {
+        let queue = service
+            .queue_action("op-pause", QueueAction::Pause)
+            .unwrap();
+        assert!(queue.running, "the request is running while the call lasts");
+    }));
+    let job = f.service.generate("op-1", note, 1).unwrap();
+    for _ in 0..400 {
+        let rows = f.requests(note);
+        if f.llm.count() == 1 && rows[0].status == LlmRequestStatus::Queued {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let rows = f.requests(note);
+    assert_eq!(rows[0].status, LlmRequestStatus::Queued);
+    assert_eq!(rows[0].attempts, 0, "an interrupted call is not an attempt");
+    let queue = f.service.queue().unwrap();
+    assert!(queue.paused);
+    assert_eq!(queue.items[0].status, QueueItemStatus::Waiting);
+    assert!(!f.jobs.get(&job.id).unwrap().status.is_finished());
+
+    f.act(QueueAction::Resume);
+    assert_eq!(f.wait(&job).status, JobStatus::Succeeded);
+    assert_eq!(f.content(note).associations.len(), 1);
+    assert_eq!(f.llm.count(), 2);
+}
+
+#[test]
+fn failed_requests_can_be_retried_cancelled_and_finished_ones_generated_again() {
+    let f = Fixture::new();
+    f.enable_ai();
+    let note = f.word("der Fluss", "rzeka");
+    f.llm.push([Err(LlmFailure::Rejected { status: 400 })]);
+    let job = f.generate("op-1", note, 1);
+    assert_eq!(job.status, JobStatus::Failed);
+    let queue = f.service.queue().unwrap();
+    let failed = &queue.items[0];
+    assert_eq!(failed.status, QueueItemStatus::Failed);
+    assert_eq!(
+        failed.error.as_ref().map(AppError::code),
+        Some("PROVIDER_ERROR")
+    );
+    // A finished request cannot be generated again before it is done.
+    let early = f
+        .service
+        .queue_action("op-early", QueueAction::Regenerate(failed.request_id))
+        .unwrap_err();
+    assert_eq!(early.code(), "VALIDATION_FAILED");
+
+    f.act(QueueAction::Retry(failed.request_id));
+    for _ in 0..400 {
+        if f.content(note).associations.len() == 1 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(f.content(note).associations.len(), 1);
+    let done = f.service.queue().unwrap().items[0].clone();
+    assert_eq!(done.status, QueueItemStatus::Done);
+    assert_eq!(done.request_id, failed.request_id);
+
+    f.service
+        .queue_action("op-again", QueueAction::Regenerate(done.request_id))
+        .unwrap();
+    for _ in 0..400 {
+        if f.content(note).associations.len() == 2 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(
+        f.content(note).associations.len(),
+        2,
+        "a second association"
+    );
+
+    // A waiting request can be cancelled; it never reaches the provider.
+    f.act(QueueAction::Pause);
+    let other = f.word("der See", "jezioro");
+    let waiting_job = f.service.generate("op-wait", other, 1).unwrap();
+    let waiting = f
+        .service
+        .queue()
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|item| item.note_id == other)
+        .unwrap();
+    let after = f.act(QueueAction::Cancel(waiting.request_id));
+    let cancelled = after
+        .items
+        .iter()
+        .find(|item| item.request_id == waiting.request_id)
+        .unwrap();
+    assert_eq!(cancelled.status, QueueItemStatus::Cancelled);
+    assert_eq!(f.wait(&waiting_job).status, JobStatus::Succeeded);
+    let calls = f.llm.count();
+    f.act(QueueAction::Resume);
+    assert_eq!(f.llm.count(), calls);
+
+    let cleared = f.act(QueueAction::ClearFinished);
+    assert!(cleared.items.is_empty(), "{:?}", cleared.items);
+}
+
+#[test]
+fn a_both_request_offline_finishes_its_job_and_waits_for_the_connection() {
+    let f = Fixture::new();
+    f.enable_ai();
+    let note = f.word("der Wald", "las");
+    f.llm.push([Err(LlmFailure::NotSent)]);
+    let job = f
+        .service
+        .generate_with("op-both-offline", note, 1, GenerationMode::Both)
+        .unwrap();
+    let job = f.wait(&job);
+    assert_eq!(job.status, JobStatus::Failed);
+    assert_eq!(failure_code(&job), "NETWORK_UNAVAILABLE");
+    let rows = f.requests(note);
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter()
+            .all(|row| row.status == LlmRequestStatus::Queued)
+    );
 }

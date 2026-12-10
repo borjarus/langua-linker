@@ -1132,6 +1132,91 @@ pub enum AssociationMode {
     Both,
 }
 
+// ---------------------------------------------------------------- generation queue (1.16)
+
+/// What a request on the generation queue shows (1.16).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum GenerationQueueStatus {
+    /// Being generated now (one request at a time).
+    Running,
+    /// Waiting for its turn.
+    Waiting,
+    /// Could not leave the device; tried again later.
+    OfflineQueued,
+    Failed,
+    Blocked,
+    Done,
+    /// Cancelled, or the note changed or was deleted before it ran.
+    Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GenerationQueueItemDto {
+    pub request_id: String,
+    pub note_id: String,
+    /// The word or sentence (one line, at most 120 characters).
+    pub front: String,
+    pub deck_name: String,
+    /// The note's first card, which the queue opens; `null` when the note or its cards are gone.
+    pub card_id: Option<String>,
+    /// The answer becomes the extended text of an association.
+    pub extended: bool,
+    pub status: GenerationQueueStatus,
+    /// Why a failed or blocked request stopped.
+    pub error: Option<ErrorDto>,
+    /// Provider calls made for it.
+    pub attempts: u32,
+    pub model: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// The AI generation queue (1.16): requests run one at a time, in the order shown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GenerationQueueDto {
+    pub paused: bool,
+    /// A request is being generated now.
+    pub running: bool,
+    /// Running, then waiting in run order, then failed, then the newest finished ones (at most
+    /// 100; "clear finished" hides them).
+    pub items: Vec<GenerationQueueItemDto>,
+    /// Provider calls today and the local daily limit.
+    pub calls_today: u32,
+    pub daily_limit: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum GenerationQueueAction {
+    /// Stops the queue; the running request is interrupted and waits again.
+    Pause,
+    Resume,
+    /// Removes a waiting, running, failed or blocked request.
+    Cancel,
+    /// Queues a failed, blocked or cancelled request again, at the end.
+    Retry,
+    /// Queues a new request like a finished one.
+    Regenerate,
+    MoveUp,
+    MoveDown,
+    MoveTop,
+    MoveBottom,
+    /// Hides finished and cancelled requests.
+    ClearFinished,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateGenerationQueueInput {
+    pub operation_id: String,
+    pub action: GenerationQueueAction,
+    /// Required by every action but `pause`, `resume` and `clearFinished`.
+    pub request_id: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SetAiApiKeyInput {
@@ -2042,6 +2127,11 @@ pub fn typescript() -> String {
         SetFavoriteAssociationInput::decl(&cfg),
         GenerateAssociationInput::decl(&cfg),
         AssociationMode::decl(&cfg),
+        GenerationQueueStatus::decl(&cfg),
+        GenerationQueueItemDto::decl(&cfg),
+        GenerationQueueDto::decl(&cfg),
+        GenerationQueueAction::decl(&cfg),
+        UpdateGenerationQueueInput::decl(&cfg),
         SetAiApiKeyInput::decl(&cfg),
         AiModelInput::decl(&cfg),
         ResolveWordLinkInput::decl(&cfg),

@@ -1,0 +1,11 @@
+<resources>
+    <string name="generation_channel">Generowanie AI</string>
+    <string name="generation_title">Generowanie skojarzeń</string>
+    <string name="generation_last">Trwa ostatnie zlecenie</string>
+    <plurals name="generation_waiting">
+        <item quantity="one">Czeka jeszcze %d zlecenie</item>
+        <item quantity="few">Czekają jeszcze %d zlecenia</item>
+        <item quantity="many">Czeka jeszcze %d zleceń</item>
+        <item quantity="other">Czeka jeszcze %d zlecenia</item>
+    </plurals>
+</resources>

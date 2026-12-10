@@ -1,6 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte'
+  import type { GenerationQueueDto } from '../api/types'
   import Icon, { type IconName } from '../components/Icon.svelte'
+  import { queueBusy } from '../features/settings/generationQueue'
   import Toast from '../components/Toast.svelte'
   import type { TranslationKey } from '../locales/types'
   import { useServices } from './context'
@@ -8,7 +10,7 @@
   import RouteOutlet from './RouteOutlet.svelte'
   import { screenKey, type RouteName } from './routes'
 
-  const { i18n, router } = useServices()
+  const { api, i18n, router } = useServices()
 
   const NAV: { route: RouteName; icon: IconName; label: TranslationKey; matches: RouteName[] }[] = [
     { route: 'home', icon: 'home', label: 'nav.home', matches: ['home', 'deck', 'study', 'summary'] },
@@ -16,9 +18,35 @@
     { route: 'editor', icon: 'plus', label: 'nav.add', matches: ['editor'] },
     { route: 'grammar', icon: 'book', label: 'nav.grammar', matches: ['grammar'] },
     { route: 'stats', icon: 'chart', label: 'nav.stats', matches: ['stats'] },
-    { route: 'settings', icon: 'settings', label: 'nav.settings', matches: ['settings', 'settingsAi', 'settingsPrivacy', 'settingsAbout', 'settingsTransfer', 'settingsBackup', 'settingsAttributions', 'onboarding', 'gallery', 'diagnostics'] },
+    { route: 'settings', icon: 'settings', label: 'nav.settings', matches: ['settings', 'settingsAi', 'settingsQueue', 'settingsPrivacy', 'settingsAbout', 'settingsTransfer', 'settingsBackup', 'settingsAttributions', 'onboarding', 'gallery', 'diagnostics'] },
   ]
   const activeName = $derived(router.current.name)
+
+  // Background AI generation indicator: shown while the queue runs, links to the queue screen.
+  // The queue runner signals `notes` when a request starts and ends; a poll covers the rest.
+  let generation = $state<GenerationQueueDto | null>(null)
+  let checking = false
+  async function checkGeneration() {
+    if (checking) return
+    checking = true
+    try {
+      generation = await api.getGenerationQueue()
+    } catch {
+      generation = null
+    } finally {
+      checking = false
+    }
+  }
+  void checkGeneration()
+  $effect(() => api.onCollectionChanged((event) => {
+    if (event.scopes.includes('notes')) void checkGeneration()
+  }))
+  const generating = $derived(queueBusy(generation))
+  $effect(() => {
+    if (!generating) return
+    const timer = setInterval(() => void checkGeneration(), 5_000)
+    return () => clearInterval(timer)
+  })
 
   // The bottom nav grows when labels wrap (200% text, long Polish words); content padding and
   // toasts read its real height. The nav's own safe-area padding is excluded — consumers add it;
@@ -56,6 +84,12 @@
 
 <DemoBanner />
 
+{#if generating && activeName !== 'settingsQueue'}
+  <a class="generating" href="#/settings/ai-queue" aria-label={i18n.t('queue.indicator')} title={i18n.t('queue.indicator')}>
+    <Icon name="sparkles" size={20} />
+  </a>
+{/if}
+
 <div class="layout">
   <nav class="nav" aria-label={i18n.t('nav.primary')}>
     <ul bind:offsetHeight={navListHeight}>
@@ -92,6 +126,35 @@
 
   .skip:focus {
     top: var(--space-2);
+  }
+
+  .generating {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + var(--space-2));
+    inset-inline-end: calc(env(safe-area-inset-right) + var(--space-2));
+    z-index: 45;
+    display: grid;
+    place-items: center;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    border: 1px solid var(--color-border);
+    border-radius: 50%;
+    background: var(--color-surface);
+    color: var(--color-primary);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+    animation: generating-pulse 1.6s ease-in-out infinite;
+  }
+
+  @keyframes generating-pulse {
+    50% {
+      color: var(--color-text-muted);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .generating {
+      animation: none;
+    }
   }
 
   main {

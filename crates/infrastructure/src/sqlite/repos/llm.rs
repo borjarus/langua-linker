@@ -2,9 +2,10 @@
 
 use langualinker_application::AppResult;
 use langualinker_application::repositories::{
-    CachedAssociation, LlmCall, LlmRepository, LlmRequestRow, LlmRequestStatus, NewLlmRequest,
+    CachedAssociation, LlmCall, LlmQueueRow, LlmRepository, LlmRequestRow, LlmRequestStatus,
+    NewLlmRequest,
 };
-use langualinker_domain::{AssociationId, NoteId, TimestampMs};
+use langualinker_domain::{AssociationId, CardId, NoteId, TimestampMs};
 use rusqlite::types::Type;
 use rusqlite::{OptionalExtension, Row, params};
 
@@ -13,7 +14,7 @@ use crate::sqlite::map_sqlite;
 
 const REQUEST_COLUMNS: &str = "id, note_id, job_id, operation_id, variant, status, attempts,
     offline_retries, next_attempt_at, prompt_kind, prompt_version, provider, model, cache_key,
-    source_hash, association_id, error_code, created_at, updated_at";
+    source_hash, association_id, error_code, created_at, updated_at, queue_position";
 
 fn request_row(row: &Row<'_>) -> rusqlite::Result<LlmRequestRow> {
     let status: String = row.get(5)?;
@@ -39,6 +40,7 @@ fn request_row(row: &Row<'_>) -> rusqlite::Result<LlmRequestRow> {
         error_code: row.get(16)?,
         created_at: TimestampMs(row.get(17)?),
         updated_at: TimestampMs(row.get(18)?),
+        queue_position: row.get(19)?,
     })
 }
 
@@ -69,8 +71,9 @@ impl LlmRepository for SqliteRepos<'_> {
             .execute(
                 "INSERT OR IGNORE INTO llm_requests (note_id, operation_id, variant, status,
                      prompt_kind, prompt_version, provider, model, cache_key, source_hash,
-                     association_id, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, 'queued', ?4, ?5, ?6, ?7, ?8, ?9, ?11, ?10, ?10)",
+                     association_id, created_at, updated_at, queue_position)
+                 VALUES (?1, ?2, ?3, 'queued', ?4, ?5, ?6, ?7, ?8, ?9, ?11, ?10, ?10,
+                     (SELECT COALESCE(MAX(queue_position), 0) + 1 FROM llm_requests))",
                 params![
                     request.note_id.0,
                     request.operation_id,
@@ -121,12 +124,102 @@ impl LlmRepository for SqliteRepos<'_> {
             .prepare_cached(
                 "SELECT id FROM llm_requests
                  WHERE status = 'queued' AND (next_attempt_at IS NULL OR next_attempt_at <= ?1)
-                 ORDER BY id LIMIT ?2",
+                 ORDER BY queue_position, id LIMIT ?2",
             )
             .map_err(map_sqlite)?;
         statement
             .query_map(params![now.0, limit], |row| row.get(0))
             .and_then(Iterator::collect)
+            .map_err(map_sqlite)
+    }
+
+    fn earliest_llm_retry(&mut self) -> AppResult<Option<TimestampMs>> {
+        self.tx
+            .query_row(
+                "SELECT MIN(next_attempt_at) FROM llm_requests
+                 WHERE status = 'queued' AND next_attempt_at IS NOT NULL
+                   AND COALESCE(error_code, '') <> 'NETWORK_UNAVAILABLE'",
+                [],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .map(|at| at.map(TimestampMs))
+            .map_err(map_sqlite)
+    }
+
+    fn llm_queue(&mut self, finished_limit: u32) -> AppResult<Vec<LlmQueueRow>> {
+        let columns = REQUEST_COLUMNS
+            .split(',')
+            .map(|column| format!("r.{}", column.trim()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "SELECT {columns},
+                 COALESCE(json_extract(n.fields, '$.front'), n.sort_field, ''),
+                 COALESCE((SELECT d.name FROM cards c JOIN decks d ON d.id = c.deck_id
+                           WHERE c.note_id = r.note_id ORDER BY c.id LIMIT 1), ''),
+                 (SELECT c.id FROM cards c WHERE c.note_id = r.note_id AND c.deleted_at IS NULL
+                  ORDER BY c.template_ordinal, c.id LIMIT 1)
+             FROM llm_requests r LEFT JOIN notes n ON n.id = r.note_id
+             WHERE r.archived = 0 AND (r.status IN ('queued', 'sending', 'failed', 'blocked')
+                 OR r.id IN (SELECT id FROM llm_requests
+                             WHERE archived = 0 AND status IN ('done', 'dismissed')
+                             ORDER BY updated_at DESC, id DESC LIMIT ?1))
+             ORDER BY r.queue_position, r.id"
+        );
+        let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
+        statement
+            .query_map([finished_limit], |row| {
+                Ok(LlmQueueRow {
+                    row: request_row(row)?,
+                    front: row.get(20)?,
+                    deck_name: row.get(21)?,
+                    card_id: row.get::<_, Option<i64>>(22)?.map(CardId),
+                })
+            })
+            .and_then(Iterator::collect)
+            .map_err(map_sqlite)
+    }
+
+    fn queued_llm_requests(&mut self) -> AppResult<Vec<LlmRequestRow>> {
+        let sql = format!(
+            "SELECT {REQUEST_COLUMNS} FROM llm_requests WHERE status = 'queued'
+             ORDER BY queue_position, id"
+        );
+        let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
+        statement
+            .query_map([], request_row)
+            .and_then(Iterator::collect)
+            .map_err(map_sqlite)
+    }
+
+    fn set_llm_queue_position(&mut self, id: i64, position: i64) -> AppResult<()> {
+        self.tx
+            .execute(
+                "UPDATE llm_requests SET queue_position = ?2 WHERE id = ?1",
+                params![id, position],
+            )
+            .map(drop)
+            .map_err(map_sqlite)
+    }
+
+    fn next_llm_queue_position(&mut self) -> AppResult<i64> {
+        self.tx
+            .query_row(
+                "SELECT COALESCE(MAX(queue_position), 0) + 1 FROM llm_requests",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)
+    }
+
+    fn archive_finished_llm_requests(&mut self) -> AppResult<u64> {
+        self.tx
+            .execute(
+                "UPDATE llm_requests SET archived = 1
+                 WHERE archived = 0 AND status IN ('done', 'dismissed')",
+                [],
+            )
+            .map(|count| count as u64)
             .map_err(map_sqlite)
     }
 

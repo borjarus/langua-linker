@@ -32,6 +32,8 @@ import type {
   EditorDataDto,
   FileHandleDto,
   GenerateAssociationInput,
+  GenerationQueueDto,
+  UpdateGenerationQueueInput,
   Id,
   ImportInput,
   ImportPreviewDto,
@@ -154,6 +156,10 @@ export interface AppApi {
   /** Word notes matching a selected phrase: exact first, then normalized; empty when nothing matches. */
   searchWords(input: SearchWordsInput): Promise<WordMatchDto[]>
   generateAssociation(input: GenerateAssociationInput): Promise<JobDto>
+  /** The AI generation queue (1.16): one request at a time, in the order shown. */
+  getGenerationQueue(): Promise<GenerationQueueDto>
+  /** Pause/resume the queue, or cancel, retry, regenerate or move one request (1.16). */
+  updateGenerationQueue(input: UpdateGenerationQueueInput): Promise<GenerationQueueDto>
 
   // browser
   searchCards(input: SearchInput): Promise<CardPageDto>

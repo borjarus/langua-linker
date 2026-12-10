@@ -123,28 +123,39 @@ impl Backend {
             offered: client.offers_on_device(),
             store,
         };
-        let collection = SqliteDatabase::open(&data_dir.join(DATABASE_FILE), clock.as_ref())
-            .and_then(|opened| {
-                tracing::info!(
-                    schema_version = opened.migration.to_version,
-                    status = if opened.migration.from_version == opened.migration.to_version {
-                        "current"
-                    } else {
-                        "migrated"
-                    },
-                    "collection opened"
-                );
-                Collection::start_in(
-                    Arc::new(opened.database),
-                    Arc::new(TauriEvents(app.clone())),
-                    clock,
-                    BackupDirs::under(&data_dir),
-                    secrets,
-                    Arc::new(client),
-                    telemetry,
-                    local,
-                )
-            });
+        let collection =
+            SqliteDatabase::open(&data_dir.join(DATABASE_FILE), clock.as_ref())
+                .and_then(|opened| {
+                    tracing::info!(
+                        schema_version = opened.migration.to_version,
+                        status = if opened.migration.from_version == opened.migration.to_version {
+                            "current"
+                        } else {
+                            "migrated"
+                        },
+                        "collection opened"
+                    );
+                    Collection::start_in(
+                        Arc::new(opened.database),
+                        Arc::new(TauriEvents(app.clone())),
+                        clock,
+                        BackupDirs::under(&data_dir),
+                        secrets,
+                        Arc::new(client),
+                        telemetry,
+                        local,
+                    )
+                })
+                .map(|mut collection| {
+                    // The queue runner shows itself as background work (Android: a notification).
+                    let handle = app.clone();
+                    collection.llm = collection.llm.clone().with_queue_observer(Arc::new(
+                        move |active, waiting| {
+                            crate::native::background_work(&handle, active, waiting);
+                        },
+                    ));
+                    collection
+                });
         match &collection {
             Err(error) => tracing::error!(code = error.code(), "collection could not be opened"),
             // A preparation cut short by a kill, or a newer bundled version, continues now in

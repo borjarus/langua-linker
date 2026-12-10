@@ -23,6 +23,13 @@
 //!    There is no exactly-once promise: a provider without idempotency keys may charge a call
 //!    whose answer never arrived, and the attempt limit bounds that cost.
 //!
+//! Queue (contract 1.16, [`queue`]): rows run one at a time, in `queue_position` order, on one
+//! runner thread per process ([`LlmService::kick`]). A `generate` call (and a resume) starts a
+//! durable `llm` job that only *tracks* its rows: it reports progress and finishes once every row
+//! is settled (done, failed, blocked, dismissed, or waiting for the network), so the job contract
+//! stays as it was. The learner can pause the queue (the running request is interrupted and goes
+//! back to the queue), cancel, retry or regenerate a request and move waiting ones.
+//!
 //! Extended versions (contract 1.15, [`GenerationMode`]): a row of prompt kind `extended` writes
 //! the long Markdown text of an association instead of adding one. Its rows carry the operation
 //! id with [`EXTENDED_OPERATION_SUFFIX`] (the outbox keeps one row per operation and variant).
@@ -34,9 +41,11 @@ pub mod dataset;
 pub mod local;
 pub mod moderation;
 pub mod prompt;
+pub mod queue;
 
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use langualinker_domain::content::{AssociationProvenance, ModerationStatus, NewAssociation};
@@ -57,6 +66,7 @@ use crate::repositories::{
 use crate::settings::{self, AI_KEY_SECRET, AI_PROVIDERS, Consent};
 use crate::telemetry::MetricEvent;
 use crate::{AppError, AppResult};
+use queue::{GenerationQueue, QueueAction};
 
 use prompt::{AnswerError, CacheInput, Params, PromptKind};
 
@@ -73,6 +83,18 @@ const OFFLINE_BACKOFF_MAX_MS: i64 = 15 * 60_000;
 const DAY_MS: i64 = 86_400_000;
 /// Rows a resumed outbox job takes at once.
 const RESUME_BATCH: u32 = 20;
+/// How long the runner waits for a row that is not due yet (an extended row waiting for its
+/// short row) before it stops; the periodic resume starts it again.
+const RUNNER_IDLE: Duration = Duration::from_secs(60);
+/// A tracking job looks at its rows at least this often.
+const TRACK_POLL: Duration = Duration::from_millis(250);
+
+/// Why the running request is being interrupted.
+const STOP_NONE: u8 = 0;
+/// Cancelled: the row is dismissed.
+const STOP_CANCEL: u8 = 1;
+/// Paused: the row goes back to the queue.
+const STOP_PAUSE: u8 = 2;
 
 /// Suffix of the operation id of extended rows (see the module docs).
 pub const EXTENDED_OPERATION_SUFFIX: &str = "#extended";
@@ -436,10 +458,54 @@ pub struct LlmService<U: UnitOfWork> {
     secrets: Option<Arc<dyn SecretStore>>,
     /// Opt-in metrics: provider latency, failures and retries (Phase 16).
     telemetry: Arc<dyn Telemetry>,
-    /// Rows a job of this process is working on; a resume never takes them twice.
-    active: Arc<Mutex<HashSet<i64>>>,
+    /// Rows a job of this process tracks; a resume never tracks them twice.
+    tracked: Arc<Mutex<HashSet<i64>>>,
+    /// The one queue runner of this process.
+    runner: Arc<Runner>,
+    /// Told when the runner starts a row (`true`, rows still waiting) and when it stops.
+    observer: Option<QueueObserver>,
     /// Pause before retrying a timeout or an overload (multiplied by the attempt number).
     retry_delay: Duration,
+}
+
+/// Receives the queue activity: `(generating, waiting rows)`. The app shows it as a background
+/// work indicator (an Android foreground-service notification).
+pub type QueueObserver = Arc<dyn Fn(bool, u32) + Send + Sync>;
+
+#[derive(Default)]
+struct Runner {
+    state: Mutex<RunnerState>,
+    /// Signalled when a row settles, the queue changes or the runner stops.
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct RunnerState {
+    active: bool,
+    /// Something changed since the runner last looked at the queue.
+    dirty: bool,
+    /// The row being generated and its stop switch.
+    current: Option<(i64, Arc<AtomicU8>)>,
+}
+
+/// What the runner does next.
+enum Next {
+    Run(i64),
+    /// Nothing due; the earliest row waits until then.
+    Later(TimestampMs),
+    Stop,
+}
+
+/// A row no longer needs the runner (for now): finished, or waiting for the network.
+fn settled(row: &LlmRequestRow, now: TimestampMs) -> bool {
+    match row.status {
+        LlmRequestStatus::Queued => {
+            row.error_code.as_deref() == Some("NETWORK_UNAVAILABLE")
+                && row.next_attempt_at.is_some_and(|at| at > now)
+        }
+        LlmRequestStatus::Sending => false,
+        _ => true,
+    }
 }
 
 impl<U: UnitOfWork> Clone for LlmService<U> {
@@ -453,7 +519,9 @@ impl<U: UnitOfWork> Clone for LlmService<U> {
             client: self.client.clone(),
             secrets: self.secrets.clone(),
             telemetry: self.telemetry.clone(),
-            active: self.active.clone(),
+            tracked: self.tracked.clone(),
+            runner: self.runner.clone(),
+            observer: self.observer.clone(),
             retry_delay: self.retry_delay,
         }
     }
@@ -530,7 +598,9 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
             client,
             secrets,
             telemetry: Arc::new(NoTelemetry),
-            active: Arc::default(),
+            tracked: Arc::default(),
+            runner: Arc::default(),
+            observer: None,
             retry_delay: Duration::from_millis(1_500),
         }
     }
@@ -538,6 +608,12 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
     /// Records provider calls in the opt-in metrics.
     pub fn with_telemetry(mut self, telemetry: Arc<dyn Telemetry>) -> Self {
         self.telemetry = telemetry;
+        self
+    }
+
+    /// Reports the queue activity (see [`QueueObserver`]).
+    pub fn with_queue_observer(mut self, observer: QueueObserver) -> Self {
+        self.observer = Some(observer);
         self
     }
 
@@ -582,9 +658,11 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
         variants: u32,
         mode: GenerationMode,
     ) -> AppResult<JobRecord> {
-        if !(1..=MAX_VARIANTS).contains(&variants) {
-            return Err(ValidationError::new("variants", "range").into());
-        }
+        self.enqueue(operation_id, note_id, variants, mode, None)
+    }
+
+    /// Consent, provider, key and on-device model: what a new request needs.
+    fn ready_config(&self) -> AppResult<ProviderConfig> {
         let config = self.db.read(provider_config)?;
         if config.requires_key && !self.has_key() {
             return Err(AppError::PermissionDenied { reason: "apiKey" });
@@ -596,6 +674,23 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
                 reason: "localModel",
             });
         }
+        Ok(config)
+    }
+
+    /// [`Self::generate_with`]; `target` names the association an extended request writes to
+    /// (generating a finished extended request again), else the favorite is used.
+    fn enqueue(
+        &self,
+        operation_id: &str,
+        note_id: NoteId,
+        variants: u32,
+        mode: GenerationMode,
+        target: Option<AssociationId>,
+    ) -> AppResult<JobRecord> {
+        if !(1..=MAX_VARIANTS).contains(&variants) {
+            return Err(ValidationError::new("variants", "range").into());
+        }
+        let config = self.ready_config()?;
         let now = self.clock.now();
         let operation = operation_id.to_owned();
         let extended_operation = format!("{operation_id}{EXTENDED_OPERATION_SUFFIX}");
@@ -613,8 +708,13 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
                 GenerationMode::Basic => (variants, 0, None),
                 GenerationMode::Both => (variants, variants, None),
                 GenerationMode::Extended => {
-                    let target = extended_target(tx, note_id)?
-                        .ok_or(ValidationError::new("mode", "noAssociation"))?;
+                    let live = tx.associations(note_id)?;
+                    let named = target.filter(|id| live.iter().any(|item| item.id == *id));
+                    let target = match named {
+                        Some(id) => id,
+                        None => extended_target(tx, note_id)?
+                            .ok_or(ValidationError::new("mode", "noAssociation"))?,
+                    };
                     (0, 1, Some(target))
                 }
             };
@@ -657,7 +757,7 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
 
         let service = self.clone();
         let operation = operation_id.to_owned();
-        self.jobs.start(
+        let job = self.jobs.start(
             NewJob {
                 kind: JobKind::Llm,
                 operation_id: Some(operation_id.to_owned()),
@@ -675,16 +775,22 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
                 let job_id = context.id().0.parse::<i64>().ok();
                 let ids: Vec<i64> = rows.iter().map(|row| row.id).collect();
                 let at = service.clock.now();
+                let tagged = ids.clone();
+                // Read again inside the write: the runner may have moved a row on meanwhile.
                 service.db.write(move |tx| {
-                    for mut row in rows {
-                        row.job_id = job_id;
-                        tx.update_llm_request(&row, at)?;
+                    for id in tagged {
+                        if let Some(mut row) = tx.llm_request(id)? {
+                            row.job_id = job_id;
+                            tx.update_llm_request(&row, at)?;
+                        }
                     }
                     Ok(())
                 })?;
-                service.run(context, &ids)
+                service.track(context, ids)
             }),
-        )
+        )?;
+        self.kick();
+        Ok(job)
     }
 
     /// Requests left `sending` by a killed process go back to the queue; one that already used
@@ -710,15 +816,16 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
     }
 
     /// Runs queued rows whose retry time has come (start, foreground, periodic check). Returns
-    /// the job, or `None` when nothing is due.
+    /// the job that tracks them, or `None` when nothing is due that no job tracks yet.
     pub fn resume(&self) -> AppResult<Option<JobRecord>> {
+        self.kick();
         let now = self.clock.now();
         let due = self
             .db
             .read(move |tx| tx.due_llm_requests(now, RESUME_BATCH))?;
         let ids: Vec<i64> = {
-            let active = self.active.lock().expect("llm registry");
-            due.into_iter().filter(|id| !active.contains(id)).collect()
+            let tracked = self.tracked.lock().expect("llm registry");
+            due.into_iter().filter(|id| !tracked.contains(id)).collect()
         };
         if ids.is_empty() {
             return Ok(None);
@@ -732,87 +839,420 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
                     operation_id: None,
                     total: Some(total),
                 },
-                Box::new(move |context| service.run(context, &ids)),
+                Box::new(move |context| service.track(context, ids)),
             )
             .map(Some)
     }
 
-    /// Works through rows; succeeds when at least one association was attached (or nothing
-    /// failed), otherwise fails with the first row's error.
-    fn run(&self, context: &JobContext<U>, ids: &[i64]) -> AppResult<Option<String>> {
-        let claimed: Vec<i64> = {
-            let mut active = self.active.lock().expect("llm registry");
-            ids.iter()
-                .copied()
-                .filter(|id| active.insert(*id))
-                .collect()
-        };
-        let total = claimed.len() as u64;
-        let mut attached = 0;
-        let mut first_error = None;
-        let mut outcome = Ok(());
-        for (index, id) in claimed.iter().enumerate() {
-            if let Err(error) = context.check_cancelled() {
-                outcome = Err(error);
-                break;
-            }
-            match self.process(context, *id) {
-                Ok(true) => attached += 1,
-                Ok(false) => {}
-                Err(AppError::Cancelled) => {
-                    outcome = Err(AppError::Cancelled);
-                    break;
-                }
-                Err(error) => {
-                    first_error.get_or_insert(error);
-                }
-            }
-            if let Err(error) = context.progress(index as u64 + 1, total) {
-                outcome = Err(error);
-                break;
-            }
+    /// Starts the queue runner unless it runs already or the queue is paused.
+    pub fn kick(&self) {
+        let paused = self.db.read(queue::is_paused).unwrap_or(false);
+        let mut state = self.runner.state.lock().expect("llm runner");
+        state.dirty = true;
+        self.runner.changed.notify_all();
+        if state.active || paused {
+            return;
         }
-        if outcome == Err(AppError::Cancelled) {
-            // Cancel policy: rows of a cancelled job are dismissed, never retried later.
-            let at = self.clock.now();
-            let rest = claimed.clone();
-            let dismissed = self.db.write(move |tx| {
-                for id in rest {
-                    if let Some(mut row) = tx.llm_request(id)?
-                        && matches!(
-                            row.status,
-                            LlmRequestStatus::Queued | LlmRequestStatus::Sending
-                        )
-                    {
-                        row.status = LlmRequestStatus::Dismissed;
-                        row.error_code = Some("CANCELLED".into());
-                        row.next_attempt_at = None;
-                        tx.update_llm_request(&row, at)?;
-                    }
-                }
-                Ok(())
-            });
-            if dismissed.is_err() {
-                tracing::warn!("cancelled AI requests not dismissed");
-            }
-            self.events
-                .collection_changed(&[CollectionScope::Notes], self.clock.now());
-        }
-        {
-            let mut active = self.active.lock().expect("llm registry");
-            for id in &claimed {
-                active.remove(id);
-            }
-        }
-        outcome?;
-        match first_error {
-            Some(error) if attached == 0 => Err(error),
-            _ => Ok(None),
+        state.active = true;
+        drop(state);
+        let service = self.clone();
+        let spawned = std::thread::Builder::new()
+            .name("llm-queue".into())
+            .spawn(move || service.drain());
+        if spawned.is_err() {
+            tracing::warn!("AI queue runner not started");
+            self.runner.state.lock().expect("llm runner").active = false;
         }
     }
 
+    /// The runner: one due row after another, in queue order, until none is left.
+    fn drain(&self) {
+        let mut idle_since: Option<Instant> = None;
+        loop {
+            self.runner.state.lock().expect("llm runner").dirty = false;
+            let now = self.clock.now();
+            let next = self.db.read(move |tx| {
+                if queue::is_paused(tx)? {
+                    return Ok(Next::Stop);
+                }
+                if let Some(id) = tx.due_llm_requests(now, 1)?.into_iter().next() {
+                    return Ok(Next::Run(id));
+                }
+                Ok(tx.earliest_llm_retry()?.map_or(Next::Stop, Next::Later))
+            });
+            match next {
+                Ok(Next::Run(id)) => {
+                    idle_since = None;
+                    self.run_one(id);
+                    continue;
+                }
+                Ok(Next::Later(at)) => {
+                    let since = *idle_since.get_or_insert_with(Instant::now);
+                    if since.elapsed() < RUNNER_IDLE {
+                        let wait = u64::try_from((at.0 - now.0).clamp(50, 1_000)).unwrap_or(1_000);
+                        let state = self.runner.state.lock().expect("llm runner");
+                        if !state.dirty {
+                            let _ = self
+                                .runner
+                                .changed
+                                .wait_timeout(state, Duration::from_millis(wait));
+                        }
+                        continue;
+                    }
+                }
+                Ok(Next::Stop) => {}
+                Err(error) => tracing::warn!(code = error.code(), "AI queue not read"),
+            }
+            let mut state = self.runner.state.lock().expect("llm runner");
+            if state.dirty {
+                continue;
+            }
+            state.active = false;
+            self.runner.changed.notify_all();
+            break;
+        }
+        if let Some(observer) = &self.observer {
+            observer(false, 0);
+        }
+    }
+
+    fn run_one(&self, id: i64) {
+        let stop = Arc::new(AtomicU8::new(STOP_NONE));
+        self.runner.state.lock().expect("llm runner").current = Some((id, stop.clone()));
+        // Screens showing the queue see the row start.
+        self.changed();
+        if let Some(observer) = &self.observer {
+            let waiting = self
+                .db
+                .read(|tx| Ok(tx.queued_llm_requests()?.len()))
+                .unwrap_or(0);
+            observer(true, u32::try_from(waiting).unwrap_or(u32::MAX));
+        }
+        let cancel = || match stop.load(Ordering::SeqCst) {
+            STOP_NONE => Ok(()),
+            _ => Err(AppError::Cancelled),
+        };
+        match self.process(&cancel, id) {
+            Err(AppError::Cancelled) => self.settle_stopped(id, stop.load(Ordering::SeqCst)),
+            Err(error) => tracing::info!(code = error.code(), "AI request not generated"),
+            Ok(_) => {}
+        }
+        self.runner.state.lock().expect("llm runner").current = None;
+        self.runner.changed.notify_all();
+    }
+
+    /// An interrupted row: dismissed when cancelled, back in the queue when paused (the
+    /// interrupted call does not count as an attempt).
+    fn settle_stopped(&self, id: i64, reason: u8) {
+        let at = self.clock.now();
+        let written = self.db.write(move |tx| {
+            let Some(mut row) = tx.llm_request(id)? else {
+                return Ok(());
+            };
+            let interrupted = row.status == LlmRequestStatus::Sending
+                || (row.status == LlmRequestStatus::Dismissed
+                    && row.error_code.as_deref() == Some("CANCELLED"));
+            if reason == STOP_PAUSE {
+                if interrupted || row.status == LlmRequestStatus::Queued {
+                    if interrupted {
+                        row.attempts = row.attempts.saturating_sub(1);
+                    }
+                    row.status = LlmRequestStatus::Queued;
+                    row.error_code = None;
+                    row.next_attempt_at = None;
+                    tx.update_llm_request(&row, at)?;
+                }
+            } else if matches!(
+                row.status,
+                LlmRequestStatus::Queued | LlmRequestStatus::Sending
+            ) {
+                mark(
+                    tx,
+                    row,
+                    LlmRequestStatus::Dismissed,
+                    Some("CANCELLED".into()),
+                    at,
+                )?;
+            }
+            Ok(())
+        });
+        if written.is_err() {
+            tracing::warn!("interrupted AI request not settled");
+        }
+        self.changed();
+    }
+
+    /// Interrupts the running request if it is one of `ids`.
+    fn interrupt(&self, ids: &[i64], reason: u8) {
+        let state = self.runner.state.lock().expect("llm runner");
+        if let Some((id, stop)) = &state.current
+            && (ids.is_empty() || ids.contains(id))
+        {
+            stop.store(reason, Ordering::SeqCst);
+        }
+    }
+
+    /// A placeholder was removed on the card: a running call for it stops.
+    pub fn dismissed(&self, request_id: i64) {
+        self.interrupt(&[request_id], STOP_CANCEL);
+        self.kick();
+    }
+
+    /// Work of an `llm` job: waits until every row is settled, then succeeds when at least one
+    /// association was attached (or nothing failed), otherwise fails with the first row's error.
+    /// Cancelling the job dismisses its rows that have not run yet and stops a running one.
+    fn track(&self, context: &JobContext<U>, ids: Vec<i64>) -> AppResult<Option<String>> {
+        let ids: Vec<i64> = {
+            let mut tracked = self.tracked.lock().expect("llm registry");
+            ids.into_iter().filter(|id| tracked.insert(*id)).collect()
+        };
+        let outcome = self.track_rows(context, &ids);
+        let mut tracked = self.tracked.lock().expect("llm registry");
+        for id in &ids {
+            tracked.remove(id);
+        }
+        outcome
+    }
+
+    fn track_rows(&self, context: &JobContext<U>, ids: &[i64]) -> AppResult<Option<String>> {
+        let total = ids.len() as u64;
+        let mut reported = None;
+        loop {
+            if context.check_cancelled().is_err() {
+                self.cancel_rows(ids);
+                return Err(AppError::Cancelled);
+            }
+            let now = self.clock.now();
+            let wanted = ids.to_vec();
+            let rows = self.db.read(move |tx| {
+                let mut rows = Vec::with_capacity(wanted.len());
+                for id in wanted {
+                    if let Some(row) = tx.llm_request(id)? {
+                        rows.push(row);
+                    }
+                }
+                Ok(rows)
+            })?;
+            let gone = total - rows.len() as u64;
+            // An extended row waiting for a short row that waits for the network waits too.
+            let offline: HashSet<(String, u8)> = rows
+                .iter()
+                .filter(|row| row.status == LlmRequestStatus::Queued && settled(row, now))
+                .map(|row| (row.operation_id.clone(), row.variant))
+                .collect();
+            let done = gone
+                + rows
+                    .iter()
+                    .filter(|row| {
+                        settled(row, now)
+                            || (row.status == LlmRequestStatus::Queued
+                                && row
+                                    .operation_id
+                                    .strip_suffix(EXTENDED_OPERATION_SUFFIX)
+                                    .is_some_and(|base| {
+                                        offline.contains(&(base.to_owned(), row.variant))
+                                    }))
+                    })
+                    .count() as u64;
+            if reported != Some(done) {
+                if let Err(error) = context.progress(done, total) {
+                    if error == AppError::Cancelled {
+                        self.cancel_rows(ids);
+                    }
+                    return Err(error);
+                }
+                reported = Some(done);
+            }
+            if done == total {
+                return self.outcome(&rows, now);
+            }
+            let state = self.runner.state.lock().expect("llm runner");
+            let _ = self.runner.changed.wait_timeout(state, TRACK_POLL);
+        }
+    }
+
+    fn outcome(&self, rows: &[LlmRequestRow], now: TimestampMs) -> AppResult<Option<String>> {
+        if rows.iter().any(|row| row.status == LlmRequestStatus::Done) {
+            return Ok(None);
+        }
+        let failed = rows.iter().find_map(|row| match row.status {
+            LlmRequestStatus::Failed | LlmRequestStatus::Blocked | LlmRequestStatus::Queued => {
+                row.error_code.clone()
+            }
+            _ => None,
+        });
+        match failed.as_deref() {
+            None => Ok(None),
+            Some("QUOTA_EXCEEDED") => {
+                let quota = self.db.read(move |tx| quota(tx, now))?;
+                Err(AppError::QuotaExceeded {
+                    resets_at: quota.resets_at.0,
+                })
+            }
+            Some("PROVIDER_ERROR") => Err(AppError::ProviderError { status: 0 }),
+            Some(code) => Err(error_from_code(code)),
+        }
+    }
+
+    /// Cancel policy of a job: its rows that have not finished are dismissed, never retried.
+    fn cancel_rows(&self, ids: &[i64]) {
+        self.interrupt(ids, STOP_CANCEL);
+        let at = self.clock.now();
+        let rest = ids.to_vec();
+        let dismissed = self.db.write(move |tx| {
+            for id in rest {
+                if let Some(row) = tx.llm_request(id)?
+                    && row.status == LlmRequestStatus::Queued
+                {
+                    mark(
+                        tx,
+                        row,
+                        LlmRequestStatus::Dismissed,
+                        Some("CANCELLED".into()),
+                        at,
+                    )?;
+                }
+            }
+            Ok(())
+        });
+        if dismissed.is_err() {
+            tracing::warn!("cancelled AI requests not dismissed");
+        }
+        self.changed();
+    }
+
+    // ------------------------------------------------------------ queue screen
+
+    /// GetGenerationQueue.
+    pub fn queue(&self) -> AppResult<GenerationQueue> {
+        let running = self
+            .runner
+            .state
+            .lock()
+            .expect("llm runner")
+            .current
+            .is_some();
+        let now = self.clock.now();
+        self.db.read(move |tx| queue::read(tx, running, now))
+    }
+
+    /// UpdateGenerationQueue: applies one action and answers with the queue as it is then.
+    /// `operation_id` makes a regenerate idempotent.
+    pub fn queue_action(
+        &self,
+        operation_id: &str,
+        action: QueueAction,
+    ) -> AppResult<GenerationQueue> {
+        let now = self.clock.now();
+        let not_found = AppError::NotFound {
+            entity: "generation",
+        };
+        let wrong_status = || AppError::from(ValidationError::new("requestId", "status"));
+        match action {
+            QueueAction::Pause => {
+                self.db.write(move |tx| queue::set_paused(tx, true, now))?;
+                self.interrupt(&[], STOP_PAUSE);
+            }
+            QueueAction::Resume => {
+                self.db.write(move |tx| queue::set_paused(tx, false, now))?;
+            }
+            QueueAction::ClearFinished => {
+                self.db.write(|tx| tx.archive_finished_llm_requests())?;
+            }
+            QueueAction::Cancel(id) => {
+                self.interrupt(&[id], STOP_CANCEL);
+                self.db.write(move |tx| {
+                    let row = tx.llm_request(id)?.ok_or(not_found)?;
+                    match row.status {
+                        // The runner dismisses it once the call stops.
+                        LlmRequestStatus::Sending => Ok(()),
+                        LlmRequestStatus::Queued
+                        | LlmRequestStatus::Failed
+                        | LlmRequestStatus::Blocked => mark(
+                            tx,
+                            row,
+                            LlmRequestStatus::Dismissed,
+                            Some("CANCELLED".into()),
+                            now,
+                        ),
+                        _ => Err(wrong_status()),
+                    }
+                })?;
+            }
+            QueueAction::Retry(id) => {
+                self.ready_config()?;
+                self.db.write(move |tx| {
+                    let mut row = tx.llm_request(id)?.ok_or(not_found)?;
+                    if !matches!(
+                        row.status,
+                        LlmRequestStatus::Failed
+                            | LlmRequestStatus::Blocked
+                            | LlmRequestStatus::Dismissed
+                    ) {
+                        return Err(wrong_status());
+                    }
+                    let quota = quota(tx, now)?;
+                    if quota.used >= quota.limit {
+                        return Err(AppError::QuotaExceeded {
+                            resets_at: quota.resets_at.0,
+                        });
+                    }
+                    row.status = LlmRequestStatus::Queued;
+                    row.attempts = 0;
+                    row.offline_retries = 0;
+                    row.error_code = None;
+                    row.next_attempt_at = None;
+                    tx.update_llm_request(&row, now)?;
+                    let position = tx.next_llm_queue_position()?;
+                    tx.set_llm_queue_position(id, position)
+                })?;
+            }
+            QueueAction::Regenerate(id) => {
+                let row = self
+                    .db
+                    .read(move |tx| tx.llm_request(id))?
+                    .ok_or(not_found)?;
+                if row.status != LlmRequestStatus::Done {
+                    return Err(wrong_status());
+                }
+                let (mode, target) = if row.prompt_kind == PromptKind::Extended.as_str() {
+                    (GenerationMode::Extended, row.association_id)
+                } else {
+                    (GenerationMode::Basic, None)
+                };
+                self.enqueue(operation_id, row.note_id, 1, mode, target)?;
+            }
+            QueueAction::MoveUp(_)
+            | QueueAction::MoveDown(_)
+            | QueueAction::MoveTop(_)
+            | QueueAction::MoveBottom(_) => {
+                self.db.write(move |tx| {
+                    let queued = tx.queued_llm_requests()?;
+                    let ids: Vec<i64> = queued.iter().map(|row| row.id).collect();
+                    let order = queue::reorder(&ids, action).ok_or_else(wrong_status)?;
+                    let base = queued
+                        .iter()
+                        .map(|row| row.queue_position)
+                        .min()
+                        .unwrap_or(1);
+                    for (index, id) in order.into_iter().enumerate() {
+                        let position = base + index as i64;
+                        let current = queued.iter().find(|row| row.id == id);
+                        if current.is_some_and(|row| row.queue_position != position) {
+                            tx.set_llm_queue_position(id, position)?;
+                        }
+                    }
+                    Ok(())
+                })?;
+            }
+        }
+        self.changed();
+        self.kick();
+        self.queue()
+    }
+
     /// One row: prepare, call, finish — repeated while the policy allows a retry.
-    fn process(&self, context: &JobContext<U>, id: i64) -> AppResult<bool> {
+    fn process(&self, cancel: &dyn Fn() -> AppResult<()>, id: i64) -> AppResult<bool> {
         loop {
             let now = self.clock.now();
             let rng = self.rng.clone();
@@ -853,7 +1293,7 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
 
             let started_at = self.clock.now();
             let started = Instant::now();
-            let cancelled = || context.check_cancelled().is_err();
+            let cancelled = || cancel().is_err();
             let outcome = match self.client.generate(&request, key.as_ref(), &cancelled) {
                 Ok(response) => match if kind.is_extended() {
                     prompt::parse_extended_answer(&response.text)
@@ -911,7 +1351,7 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
                 }
                 Finished::Retry(wait) => {
                     self.telemetry.record(MetricEvent::GenerationRetried);
-                    self.wait(context, wait)?;
+                    self.wait(cancel, wait)?;
                 }
                 Finished::Stop(result) => {
                     self.changed();
@@ -922,14 +1362,14 @@ impl<U: UnitOfWork + 'static> LlmService<U> {
     }
 
     /// Sleeps in short steps so a cancel is noticed.
-    fn wait(&self, context: &JobContext<U>, total: Duration) -> AppResult<()> {
+    fn wait(&self, cancel: &dyn Fn() -> AppResult<()>, total: Duration) -> AppResult<()> {
         let step = Duration::from_millis(100);
         let deadline = Instant::now() + total;
         while Instant::now() < deadline {
-            context.check_cancelled()?;
+            cancel()?;
             std::thread::sleep(step.min(deadline - Instant::now()));
         }
-        context.check_cancelled()
+        cancel()
     }
 
     fn changed(&self) {
