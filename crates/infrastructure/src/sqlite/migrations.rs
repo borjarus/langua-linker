@@ -693,7 +693,10 @@ mod tests {
                 .is_ok()
         );
         assert!(conn.execute("UPDATE decks SET sequential = 2", []).is_err());
-        assert!(conn.execute("UPDATE decks SET study_first = 2", []).is_err());
+        assert!(
+            conn.execute("UPDATE decks SET study_first = 2", [])
+                .is_err()
+        );
     }
 
     /// v10 → v11: existing outbox rows keep their order (position = id); finished ones leave

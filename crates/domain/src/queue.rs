@@ -953,7 +953,11 @@ mod tests {
         ];
         let candidates = Candidates {
             learning: vec![card(10, 3, Some(NOW.0 - 1)), card(11, 2, Some(NOW.0 - 1))],
-            reviews: vec![card(1, 3, Some(0)), card(2, 2, Some(50)), card(3, 3, Some(60))],
+            reviews: vec![
+                card(1, 3, Some(0)),
+                card(2, 2, Some(50)),
+                card(3, 3, Some(60)),
+            ],
             news: vec![card(20, 3, None), card(21, 2, None), card(22, 2, None)],
             introduced_new: Vec::new(),
             first: [DeckId(2)].into(),
