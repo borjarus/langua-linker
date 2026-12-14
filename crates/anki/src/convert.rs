@@ -307,6 +307,8 @@ pub fn convert(collection: &Collection, options: &Options) -> Result<Conversion,
             reviewer: None,
             reviewed_at: None,
         },
+        study_order: None,
+        study_first: false,
     };
 
     // Build, check with the content rules, drop what they reject (unless strict), rebuild.

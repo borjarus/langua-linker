@@ -150,6 +150,7 @@ fn native_name(language: NativeLanguage) -> &'static str {
         NativeLanguage::En => "English",
         NativeLanguage::De => "German",
         NativeLanguage::Es => "Spanish",
+        NativeLanguage::Ru => "Russian",
     }
 }
 
@@ -159,6 +160,7 @@ fn target_name(language: TargetLanguage) -> &'static str {
         TargetLanguage::En => "English",
         TargetLanguage::Es => "Spanish",
         TargetLanguage::Pl => "Polish",
+        TargetLanguage::Ru => "Russian",
     }
 }
 
@@ -212,6 +214,18 @@ fn extended_headings(native: NativeLanguage, word: bool) -> [&'static str; 4] {
             "Historia",
             "Gramática de la frase",
             "Frases parecidas",
+        ],
+        (NativeLanguage::Ru, true) => [
+            "Произношение и звучание",
+            "История",
+            "Предложения для закрепления",
+            "Грамматика и родственные слова",
+        ],
+        (NativeLanguage::Ru, false) => [
+            "Ключевые слова",
+            "История",
+            "Грамматика предложения",
+            "Похожие предложения",
         ],
     }
 }

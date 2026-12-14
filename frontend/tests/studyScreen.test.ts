@@ -130,7 +130,7 @@ describe('study interaction', () => {
     await reveal()
     await fireEvent.click(ratingButton('Good'))
     await screen.findByRole('button', { name: 'Show answer' })
-    await fireEvent.click(screen.getByRole('button', { name: 'Undo last rating' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     expect(await screen.findByText('Last rating undone.')).toBeInTheDocument()
     expect(front()).toBe(first)
     stop()

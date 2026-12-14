@@ -181,6 +181,9 @@ pub enum NativeLanguage {
     De,
     #[serde(rename = "es")]
     Es,
+    /// Since 1.17.
+    #[serde(rename = "ru")]
+    Ru,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -194,6 +197,9 @@ pub enum TargetLanguage {
     /// Since 1.13.
     #[serde(rename = "pl")]
     Pl,
+    /// Since 1.17.
+    #[serde(rename = "ru")]
+    Ru,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -1,5 +1,5 @@
 {
-  "apiVersion": "1.16",
+  "apiVersion": "1.17",
   "errorCodes": [
     "VALIDATION_FAILED",
     "VERSION_CONFLICT",

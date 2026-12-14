@@ -21,6 +21,7 @@
   import Disclosure from '../../components/Disclosure.svelte'
   import EmptyState from '../../components/EmptyState.svelte'
   import ErrorState from '../../components/ErrorState.svelte'
+  import MarkdownText from '../../components/MarkdownText.svelte'
   import RichText from '../../components/RichText.svelte'
   import SearchInput from '../../components/SearchInput.svelte'
   import Skeleton from '../../components/Skeleton.svelte'
@@ -153,7 +154,7 @@
               <ol class="entries">
                 {#each item.entries as entry (entry.tipId)}
                   <li class="entry">
-                    <p class="tip">{i18n.content(entry.text, entry.translations)}</p>
+                    <div class="tip"><MarkdownText text={i18n.content(entry.text, entry.translations)} /></div>
                     <a class="example" href={href({ name: 'card', params: { id: entry.cardId } })} aria-label={i18n.t('grammarScreen.openCard', { sentence: stripInlineMarkdown(entry.front) })}>
                       <span class="front"><RichText text={entry.front} lang={deck.targetLanguage} /></span>
                       <span class="back muted"><RichText text={entry.back} lang="pl" /></span>

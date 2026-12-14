@@ -80,6 +80,7 @@ pub fn target_language(language: deck::TargetLanguage) -> TargetLanguage {
         deck::TargetLanguage::En => TargetLanguage::En,
         deck::TargetLanguage::Es => TargetLanguage::Es,
         deck::TargetLanguage::Pl => TargetLanguage::Pl,
+        deck::TargetLanguage::Ru => TargetLanguage::Ru,
     }
 }
 
@@ -89,6 +90,7 @@ pub fn domain_target_language(language: TargetLanguage) -> deck::TargetLanguage 
         TargetLanguage::En => deck::TargetLanguage::En,
         TargetLanguage::Es => deck::TargetLanguage::Es,
         TargetLanguage::Pl => deck::TargetLanguage::Pl,
+        TargetLanguage::Ru => deck::TargetLanguage::Ru,
     }
 }
 
@@ -98,6 +100,7 @@ pub fn native_language(language: deck::NativeLanguage) -> NativeLanguage {
         deck::NativeLanguage::En => NativeLanguage::En,
         deck::NativeLanguage::De => NativeLanguage::De,
         deck::NativeLanguage::Es => NativeLanguage::Es,
+        deck::NativeLanguage::Ru => NativeLanguage::Ru,
     }
 }
 
@@ -107,6 +110,7 @@ pub fn domain_native_language(language: NativeLanguage) -> deck::NativeLanguage 
         NativeLanguage::En => deck::NativeLanguage::En,
         NativeLanguage::De => deck::NativeLanguage::De,
         NativeLanguage::Es => deck::NativeLanguage::Es,
+        NativeLanguage::Ru => deck::NativeLanguage::Ru,
     }
 }
 

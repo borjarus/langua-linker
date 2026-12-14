@@ -23,7 +23,13 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const REQUIRED_TARGET_SDK = 36
 
 /** Permissions our own manifest may declare; plugin manifests (notification) are merged by Gradle. */
-export const ALLOWED_PERMISSIONS = new Set(['android.permission.INTERNET'])
+// FOREGROUND_SERVICE(_DATA_SYNC): the ongoing "Generating associations" notification keeps the
+// app alive while the AI queue runs in the background (0.6.2-beta.1, compliance.md).
+export const ALLOWED_PERMISSIONS = new Set([
+  'android.permission.INTERNET',
+  'android.permission.FOREGROUND_SERVICE',
+  'android.permission.FOREGROUND_SERVICE_DATA_SYNC',
+])
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$/
 

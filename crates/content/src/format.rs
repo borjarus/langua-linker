@@ -145,6 +145,28 @@ pub struct DeckManifest {
     pub expected_cards: u32,
     pub license: License,
     pub review: Review,
+    /// `sequential`: new cards come in the order of the notes file, whatever the learner's preset
+    /// says (a course that builds on itself). Absent = the preset decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub study_order: Option<StudyOrder>,
+    /// The deck's cards open every study session, also a session over another deck of the same
+    /// language pair (an alphabet before the words and sentences of a new script).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub study_first: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// How a deck's new cards are ordered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StudyOrder {
+    /// The learner's preset (position or random).
+    Preset,
+    /// The order of the notes file.
+    Sequential,
 }
 
 /// A chapter of a deck: notes tagged `tag` belong to it.

@@ -25,7 +25,7 @@ use langualinker_content::check::{
 use langualinker_content::deck_set::{self, DeckSet, SetError};
 use langualinker_content::format::{
     CardRecord, CardStateName, ContentKind, DeckManifest, NoteRecord, QueueName, ReviewKindName,
-    SourceKind,
+    SourceKind, StudyOrder,
 };
 use langualinker_content::{Bundle, ContentSource, NotAPackage, Package};
 use langualinker_domain::card::{Card, CardFlag, CardFsrsState, CardState, NewCard, QueueState};
@@ -1271,6 +1271,16 @@ impl Installer<'_> {
                     self.at,
                 )?
             }
+        };
+        // The study order belongs to the content (a course that builds on itself), like the level.
+        let sequential = manifest.study_order == Some(StudyOrder::Sequential);
+        let deck = if deck.sequential != sequential || deck.study_first != manifest.study_first {
+            let mut deck = deck;
+            deck.sequential = sequential;
+            deck.study_first = manifest.study_first;
+            self.tx.update_deck(&deck, self.at)?
+        } else {
+            deck
         };
         outcome.deck_id = Some(deck.id);
         let sections: Vec<DeckSection> = manifest

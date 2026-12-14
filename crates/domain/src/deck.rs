@@ -5,12 +5,12 @@ use crate::{DeckConfigId, DeckId, Guid, TimestampMs, coded_enum};
 
 coded_enum! {
     /// Learner's native language (L1): the language of translations, tips and associations.
-    pub enum NativeLanguage { Pl = 1, En = 2, De = 3, Es = 4 }
+    pub enum NativeLanguage { Pl = 1, En = 2, De = 3, Es = 4, Ru = 5 }
 }
 
 coded_enum! {
     /// Language being learned (L2); a property of the deck.
-    pub enum TargetLanguage { De = 1, En = 2, Es = 3, Pl = 4 }
+    pub enum TargetLanguage { De = 1, En = 2, Es = 3, Pl = 4, Ru = 5 }
 }
 
 impl NativeLanguage {
@@ -20,6 +20,7 @@ impl NativeLanguage {
             Self::En => "en",
             Self::De => "de",
             Self::Es => "es",
+            Self::Ru => "ru",
         }
     }
 
@@ -29,6 +30,7 @@ impl NativeLanguage {
             "en" => Some(Self::En),
             "de" => Some(Self::De),
             "es" => Some(Self::Es),
+            "ru" => Some(Self::Ru),
             _ => None,
         }
     }
@@ -40,6 +42,7 @@ impl NativeLanguage {
             Self::En => TargetLanguage::En,
             Self::De => TargetLanguage::De,
             Self::Es => TargetLanguage::Es,
+            Self::Ru => TargetLanguage::Ru,
         }
     }
 }
@@ -51,6 +54,7 @@ impl TargetLanguage {
             Self::En => "en",
             Self::Es => "es",
             Self::Pl => "pl",
+            Self::Ru => "ru",
         }
     }
 
@@ -60,6 +64,7 @@ impl TargetLanguage {
             "en" => Some(Self::En),
             "es" => Some(Self::Es),
             "pl" => Some(Self::Pl),
+            "ru" => Some(Self::Ru),
             _ => None,
         }
     }
@@ -133,6 +138,12 @@ pub struct Deck {
     pub daily_limit: Option<u32>,
     /// Share of this deck's cards (1–10) in a session over its parent deck.
     pub weight: u8,
+    /// New cards come in the deck's own order (content `studyOrder: "sequential"`), whatever the
+    /// preset's new-card order says.
+    pub sequential: bool,
+    /// The deck's cards open every session (content `studyFirst`), also sessions over another
+    /// deck of the same language pair (e.g. an alphabet before words and sentences).
+    pub study_first: bool,
 }
 
 /// Checks a deck's daily limit and weight.

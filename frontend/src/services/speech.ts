@@ -56,7 +56,7 @@ export function createWebSpeechService(
 }
 
 /** Languages the app teaches; their native status is asked for once at start. */
-export const SPEECH_LANGUAGES = ['de', 'en', 'es'] as const
+export const SPEECH_LANGUAGES = ['de', 'en', 'es', 'ru'] as const
 
 /**
  * Native engine first, WebView engine as the proven fallback (plan Phase 15 step 10). The native

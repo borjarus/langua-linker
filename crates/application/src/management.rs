@@ -1435,6 +1435,8 @@ mod tests {
             in_study: true,
             daily_limit: None,
             weight: 5,
+            sequential: false,
+            study_first: false,
         }
     }
 

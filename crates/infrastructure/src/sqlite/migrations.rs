@@ -105,6 +105,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "llm_queue",
         sql: include_str!("../../migrations/0011_llm_queue.sql"),
     },
+    Migration {
+        version: 12,
+        name: "deck_study_order",
+        sql: include_str!("../../migrations/0012_deck_study_order.sql"),
+    },
 ];
 
 /// Highest schema version this build understands.
@@ -669,6 +674,28 @@ mod tests {
         );
     }
 
+    /// v11 → v12: existing decks keep the preset's order and no deck opens sessions.
+    #[test]
+    fn v11_collection_upgrades_to_deck_study_order() {
+        let mut conn = memory();
+        migrate(&mut conn, None, &MIGRATIONS[..11], 1).unwrap();
+        insert_deck(&conn);
+        let report = migrate(&mut conn, None, MIGRATIONS, 2).unwrap();
+        assert_eq!((report.from_version, report.to_version), (11, 12));
+        let flags: (i64, i64) = conn
+            .query_row("SELECT sequential, study_first FROM decks", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(flags, (0, 0));
+        assert!(
+            conn.execute("UPDATE decks SET sequential = 1, study_first = 1", [])
+                .is_ok()
+        );
+        assert!(conn.execute("UPDATE decks SET sequential = 2", []).is_err());
+        assert!(conn.execute("UPDATE decks SET study_first = 2", []).is_err());
+    }
+
     /// v10 → v11: existing outbox rows keep their order (position = id); finished ones leave
     /// the queue screen, open ones stay on it.
     #[test]
@@ -686,7 +713,7 @@ mod tests {
             )
             .unwrap();
         }
-        let report = migrate(&mut conn, None, MIGRATIONS, 2).unwrap();
+        let report = migrate(&mut conn, None, &MIGRATIONS[..11], 2).unwrap();
         assert_eq!((report.from_version, report.to_version), (10, 11));
         let rows: Vec<(i64, i64, i64)> = conn
             .prepare("SELECT id, queue_position, archived FROM llm_requests ORDER BY id")

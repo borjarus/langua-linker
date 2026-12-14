@@ -410,7 +410,7 @@ export type {
   ExportLossDto,
 }
 
-export const API_VERSION = '1.16'
+export const API_VERSION = '1.17'
 
 /** Equal sets of members: guards runtime lists against the Rust enums. */
 type SameMembers<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
@@ -432,12 +432,12 @@ export type DeckType = (typeof DECK_TYPES)[number]
 const deckTypesMatchRust: SameMembers<DeckType, GeneratedDeckType> = true
 void deckTypesMatchRust
 
-export const TARGET_LANGUAGES = ['de', 'en', 'es', 'pl'] as const
+export const TARGET_LANGUAGES = ['de', 'en', 'es', 'pl', 'ru'] as const
 /** Compile-time check: the runtime list equals the Rust `TargetLanguage` enum. */
 const targetLanguagesMatchRust: SameMembers<(typeof TARGET_LANGUAGES)[number], TargetLanguage> = true
 void targetLanguagesMatchRust
 
-export const NATIVE_LANGUAGES = ['pl', 'en', 'de', 'es'] as const
+export const NATIVE_LANGUAGES = ['pl', 'en', 'de', 'es', 'ru'] as const
 /** Compile-time check: the runtime list equals the Rust `NativeLanguage` enum. */
 const nativeLanguagesMatchRust: SameMembers<(typeof NATIVE_LANGUAGES)[number], NativeLanguage> = true
 void nativeLanguagesMatchRust

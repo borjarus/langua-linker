@@ -22,6 +22,10 @@
 //!   direction that had fewer new cards introduced today, so a session of a reversed note type
 //!   introduces as many reverse cards as forward ones, each from another note.
 //! - Suspended, buried, archived and deleted cards are never candidates.
+//! - Cards of "first" decks (content `studyFirst`, e.g. an alphabet) open the session: their due
+//!   learning cards, reviews and new cards come before any other card. Such a deck also joins a
+//!   session over another deck of its language pair as a guest: a root of its own in the limit
+//!   tree, outside the studied deck's limits.
 
 use std::collections::{HashMap, HashSet};
 
@@ -81,6 +85,9 @@ pub struct LimitTree {
     weight: HashMap<DeckId, u8>,
     bury: HashMap<DeckId, bool>,
     scope: Option<DeckId>,
+    /// Decks outside the scope that join it as roots of their own (first decks of the same
+    /// language pair).
+    guests: HashSet<DeckId>,
 }
 
 /// A card with the deck path from the scope down to its own deck.
@@ -141,7 +148,18 @@ impl LimitTree {
                 .map(|deck| (deck.id, deck.bury_siblings))
                 .collect(),
             scope,
+            guests: HashSet::new(),
         }
+    }
+
+    /// Adds decks outside the scope to it, each a root with its own limits.
+    pub fn with_guests(mut self, guests: impl IntoIterator<Item = DeckId>) -> Self {
+        self.guests.extend(
+            guests
+                .into_iter()
+                .filter(|deck| self.parent.contains_key(deck)),
+        );
+        self
     }
 
     /// Decks whose cards belong to the scope (the studied deck and its subdecks, or all).
@@ -165,7 +183,7 @@ impl LimitTree {
                 return None;
             }
             path.push(id);
-            if Some(id) == self.scope {
+            if Some(id) == self.scope || self.guests.contains(&id) {
                 return Some(path);
             }
             cursor = self.parent[&id];
@@ -343,6 +361,8 @@ pub struct Candidates {
     /// New cards introduced today in the scope, per template ordinal: `(ordinal, count)`. The
     /// direction with fewer goes first, so the balance holds across queue rebuilds.
     pub introduced_new: Vec<(u32, u32)>,
+    /// Decks whose cards open the session.
+    pub first: HashSet<DeckId>,
 }
 
 /// Today's queue after limits and sibling rules.
@@ -352,6 +372,8 @@ pub struct QueuePlan {
     pub reviews: Vec<Candidate>,
     pub news: Vec<Candidate>,
     pub day_start: TimestampMs,
+    /// Decks whose cards open the session (their cards lead `reviews` and `news`).
+    pub first: HashSet<DeckId>,
 }
 
 impl QueuePlan {
@@ -421,11 +443,22 @@ impl QueuePlan {
                 }
             }
         }
+        let first = candidates.first;
+        let lead = |cards: Vec<Candidate>| -> Vec<Candidate> {
+            let (mut leading, rest): (Vec<Candidate>, Vec<Candidate>) = cards
+                .into_iter()
+                .partition(|card| first.contains(&card.deck_id));
+            leading.extend(rest);
+            leading
+        };
+        let reviews = lead(reviews);
+        let news = lead(news);
         Self {
             learning: candidates.learning,
             reviews,
             news,
             day_start,
+            first,
         }
     }
 
@@ -440,6 +473,7 @@ impl QueuePlan {
                 .collect(),
             news: Vec::new(),
             day_start,
+            first: HashSet::new(),
         }
     }
 
@@ -464,6 +498,17 @@ impl QueuePlan {
     /// far; it spreads new cards evenly among the reviews.
     pub fn next(&self, now: TimestampMs, answered: u32) -> Option<(Candidate, QueueKind)> {
         let due_now = |card: &&Candidate| card.due_at.is_some_and(|due| due <= now);
+        let first = |card: &&Candidate| self.first.contains(&card.deck_id);
+        // Cards of first decks open the session, in the usual order among themselves.
+        if let Some(card) = self.learning.iter().filter(first).find(due_now) {
+            return Some((*card, QueueKind::Learning));
+        }
+        if let Some(card) = self.reviews.first().filter(first) {
+            return Some((*card, QueueKind::Review));
+        }
+        if let Some(card) = self.news.first().filter(first) {
+            return Some((*card, QueueKind::New));
+        }
         if let Some(card) = self.learning.iter().find(due_now) {
             return Some((*card, QueueKind::Learning));
         }
@@ -879,6 +924,7 @@ mod tests {
             reviews: (1..=4).map(|i| card(i, 1, Some(0))).collect(),
             news: vec![card(20, 1, None), card(21, 1, None)],
             introduced_new: Vec::new(),
+            first: HashSet::new(),
         };
         let result = plan(&decks, &[], Some(1), candidates);
         assert_eq!(
@@ -895,6 +941,66 @@ mod tests {
             kinds,
             [QueueKind::Review, QueueKind::Review, QueueKind::New]
         );
+    }
+
+    #[test]
+    fn cards_of_first_decks_open_the_session() {
+        // Deck 2 is an alphabet (first deck) under the same root as deck 1.
+        let decks = [
+            node(1, None, 10, 10),
+            node(2, Some(1), 10, 10),
+            node(3, Some(1), 10, 10),
+        ];
+        let candidates = Candidates {
+            learning: vec![card(10, 3, Some(NOW.0 - 1)), card(11, 2, Some(NOW.0 - 1))],
+            reviews: vec![card(1, 3, Some(0)), card(2, 2, Some(50)), card(3, 3, Some(60))],
+            news: vec![card(20, 3, None), card(21, 2, None), card(22, 2, None)],
+            introduced_new: Vec::new(),
+            first: [DeckId(2)].into(),
+        };
+        let mut queue = plan(&decks, &[], Some(1), candidates);
+        let ids = |cards: &[Candidate]| cards.iter().map(|card| card.card_id.0).collect::<Vec<_>>();
+        assert_eq!(ids(&queue.reviews), [2, 1, 3]);
+        assert_eq!(ids(&queue.news), [21, 22, 20]);
+        // Learning of the first deck, then its review, then its new cards, then the rest.
+        let mut shown = Vec::new();
+        for answered in 0..9 {
+            let Some((card, _)) = queue.next(NOW, answered) else {
+                break;
+            };
+            shown.push(card.card_id.0);
+            queue.learning.retain(|c| c.card_id != card.card_id);
+            queue.reviews.retain(|c| c.card_id != card.card_id);
+            queue.news.retain(|c| c.card_id != card.card_id);
+        }
+        assert_eq!(&shown[..5], [11, 2, 21, 22, 10]);
+        assert_eq!(shown.len(), 8);
+    }
+
+    #[test]
+    fn a_guest_deck_joins_the_scope_with_its_own_limits() {
+        // Studying deck 1; deck 5 is a first deck elsewhere in the tree (a root of its own).
+        let decks = [node(1, None, 1, 10), node(5, None, 2, 10)];
+        let candidates = Candidates {
+            news: vec![
+                card(20, 1, None),
+                card(21, 1, None),
+                card(50, 5, None),
+                card(51, 5, None),
+                card(52, 5, None),
+            ],
+            first: [DeckId(5)].into(),
+            ..Default::default()
+        };
+        let done = HashMap::new();
+        let tree = LimitTree::new(&decks, &done, Some(DeckId(1)));
+        assert_eq!(tree.room(DeckId(5)), DailyLimits::default());
+        let tree = tree.with_guests([DeckId(5)]);
+        assert_eq!(tree.room(DeckId(5)), DailyLimits { new: 2, review: 10 });
+        let queue = QueuePlan::build(candidates, tree, &HashSet::new(), TimestampMs(0));
+        let ids: Vec<i64> = queue.news.iter().map(|card| card.card_id.0).collect();
+        // The guest's own limit (2) and the studied deck's (1) both hold.
+        assert_eq!(ids, [50, 51, 20]);
     }
 
     #[test]

@@ -2,6 +2,7 @@
   import type { GrammarTipDto } from '../api/types'
   import { useServices } from '../app/context'
   import Disclosure from './Disclosure.svelte'
+  import MarkdownText from './MarkdownText.svelte'
 
   interface Props {
     tips: GrammarTipDto[]
@@ -23,7 +24,7 @@
   {:else}
     <ol class="tips">
       {#each ordered as tip (tip.id)}
-        <li>{i18n.content(tip.text, tip.translations)}</li>
+        <li><MarkdownText text={i18n.content(tip.text, tip.translations)} /></li>
       {/each}
     </ol>
   {/if}

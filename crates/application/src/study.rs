@@ -380,6 +380,46 @@ impl DeckTree {
         order
     }
 
+    /// First decks (content `studyFirst`) outside a studied deck's subtree that join its sessions:
+    /// studied decks of a language pair found among `scope_decks`. None for all decks (they are
+    /// already in).
+    fn guests(&self, scope: Option<DeckId>, scope_decks: &[DeckId]) -> Vec<DeckId> {
+        if scope.is_none() {
+            return Vec::new();
+        }
+        let pairs: HashSet<(&str, &str)> = self
+            .decks
+            .iter()
+            .filter(|deck| scope_decks.contains(&deck.id))
+            .map(|deck| (deck.native_language.code(), deck.target_language.code()))
+            .collect();
+        self.decks
+            .iter()
+            .filter(|deck| {
+                deck.study_first
+                    && deck.in_study
+                    && !scope_decks.contains(&deck.id)
+                    && pairs.contains(&(deck.native_language.code(), deck.target_language.code()))
+            })
+            .map(|deck| deck.id)
+            .collect()
+    }
+
+    /// Decks of `decks` whose cards open a session.
+    fn first(&self, decks: &[DeckId]) -> HashSet<DeckId> {
+        self.decks
+            .iter()
+            .filter(|deck| deck.study_first && decks.contains(&deck.id))
+            .map(|deck| deck.id)
+            .collect()
+    }
+
+    fn sequential(&self, deck: DeckId) -> bool {
+        self.decks
+            .iter()
+            .any(|candidate| candidate.id == deck && candidate.sequential)
+    }
+
     /// The decks of `order` that take part in study sessions (a reference deck is left out, its
     /// subdecks are not).
     fn studied(&self, mut order: Vec<DeckId>) -> Vec<DeckId> {
@@ -461,8 +501,13 @@ fn plan_for_scope(
     moment: &StudyMoment,
 ) -> AppResult<(QueuePlan, LimitReached)> {
     let tree = DeckTree::load(tx)?;
-    let limits = tree.limit_tree(tx, scope, moment)?;
-    let scope_decks = tree.studied(tree.preorder(scope));
+    let mut scope_decks = tree.studied(tree.preorder(scope));
+    let guests = tree.guests(scope, &scope_decks);
+    let limits = tree
+        .limit_tree(tx, scope, moment)?
+        .with_guests(guests.iter().copied());
+    scope_decks.splice(0..0, guests);
+    let first = tree.first(&scope_decks);
     let learning = tx.learning_candidates(&scope_decks, moment.day_end)?;
     let mut reviews = Vec::new();
     for deck in &scope_decks {
@@ -476,11 +521,15 @@ fn plan_for_scope(
     for deck in &scope_decks {
         let room = limits.room(*deck).new;
         if room > 0 {
-            let order = tree
-                .config_of(*deck)
-                .map_or(NewCardOrder::Position, |config| {
-                    config.options.new_card_order
-                });
+            // A sequential deck (a course that builds on itself) keeps its own order.
+            let order = if tree.sequential(*deck) {
+                NewCardOrder::Position
+            } else {
+                tree.config_of(*deck)
+                    .map_or(NewCardOrder::Position, |config| {
+                        config.options.new_card_order
+                    })
+            };
             news.extend(tx.new_candidates(*deck, order, moment.today.0, room)?);
         }
     }
@@ -494,6 +543,7 @@ fn plan_for_scope(
             reviews,
             news,
             introduced_new: tx.new_introduced_since(moment.day_start, &scope_decks)?,
+            first,
         },
         limits,
         &seen,
@@ -1375,6 +1425,8 @@ mod tests {
             in_study: true,
             daily_limit: None,
             weight: 5,
+            sequential: false,
+            study_first: false,
         }
     }
 

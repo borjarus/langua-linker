@@ -31,7 +31,7 @@ Data the developer receives: only association reports the user chooses to e-mail
 | Encrypted in transit | Yes (HTTPS only, plain http refused) | `settings.rs` validation, `llm.rs` |
 | Users can request deletion | Data is on the device: "Delete everything" in Settings → Privacy, or uninstall. No account | ADR-17 |
 | Usage metrics / crash data | **Not collected** in this version (local only). Must change to *App info and performance → Crash logs, Diagnostics* and *App activity → App interactions* the day an uploader ships (D-08) | ADR-13 |
-| Permissions declared | `INTERNET`; from the notification plugin: `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`. No exact alarm, no location/contacts/storage permission | merged manifest; `release-check.mjs` |
+| Permissions declared | `INTERNET`; `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC` for the AI generation queue's ongoing notification (since 0.6.2-beta.1; a Play upload needs the foreground-service declaration for `dataSync` in Play Console); from the notification plugin: `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`. No exact alarm, no location/contacts/storage permission | merged manifest; `release-check.mjs` |
 
 Also on the Play form: *App access* — no login; *Ads* — no; *Target audience* — 18+ (D-07, see §5); *News app* — no; *Government app* — no; *Financial features* — none; *Health* — none.
 

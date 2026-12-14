@@ -88,9 +88,9 @@ export type ContentWarningDto = { code: ContentWarningCode, deckGuid: string, no
  */
 field: string | null, };
 
-export type NativeLanguage = "pl" | "en" | "de" | "es";
+export type NativeLanguage = "pl" | "en" | "de" | "es" | "ru";
 
-export type TargetLanguage = "de" | "en" | "es" | "pl";
+export type TargetLanguage = "de" | "en" | "es" | "pl" | "ru";
 
 export type DeckType = "Simple" | "TextWithAssociations" | "Linguistic";
 

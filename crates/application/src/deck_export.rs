@@ -17,7 +17,7 @@ use langualinker_content::Mode;
 use langualinker_content::deck_set::{self, DeckSet};
 use langualinker_content::format::{
     AssociationRecord, ContentKind, DeckManifest, License, NoteRecord, Origin, Review,
-    ReviewStatus, SCHEMA_VERSION, SectionRecord, SourceKind, TipRecord, WordLinkRecord,
+    ReviewStatus, SCHEMA_VERSION, SectionRecord, SourceKind, StudyOrder, TipRecord, WordLinkRecord,
 };
 use langualinker_content::reader::sha256_hex;
 use langualinker_domain::card::{Card, CardState};
@@ -395,6 +395,8 @@ pub fn export_deck_archive(
             sha256: sha256_hex(&body),
             expected_notes: written,
             expected_cards,
+            study_order: plan.deck.sequential.then_some(StudyOrder::Sequential),
+            study_first: plan.deck.study_first,
             license: License {
                 name: "Exported from LanguaLinker".into(),
                 attribution: None,

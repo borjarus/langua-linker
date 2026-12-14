@@ -570,6 +570,8 @@ mod tests {
                 reviewer: None,
                 reviewed_at: None,
             },
+            study_order: None,
+            study_first: false,
         }
     }
 

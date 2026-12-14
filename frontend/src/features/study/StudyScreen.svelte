@@ -246,7 +246,7 @@
     </div>
 
     <div class="row toolbar">
-      <button type="button" class="btn" disabled={!study.undoAvailable || study.busy || study.paused} onclick={undo}>
+      <button type="button" class="btn btn-undo" disabled={!study.undoAvailable || study.busy || study.paused} onclick={undo}>
         <Icon name="back" />{i18n.t('study.undo')}
       </button>
       {#if !study.paused}
@@ -372,6 +372,21 @@
 </Dialog>
 
 <style>
+  /* Undo stands out in yellow: dark text on a bright fill reads in both themes. */
+  .btn-undo {
+    border-color: #e0b400;
+    background: #ffd43b;
+    color: #2b2200;
+  }
+
+  .btn-undo:hover:not(:disabled) {
+    background: #fcc419;
+  }
+
+  .btn-undo:disabled {
+    opacity: 0.55;
+  }
+
   .progress {
     display: grid;
     gap: var(--space-1);

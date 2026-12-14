@@ -73,6 +73,12 @@ Phase 7 extends the Rust side per command: the DTO deserializes its frozen input
 - `collection_changed` after a committed rating/undo (`cards`, `stats`; undo also `notes`), card action (`cards`, `decks`; a delete also `notes`, `stats`), favorite or link choice (`notes`), and ending a session (`stats`).
 - Known deviation from checklist rule 3, fixed with the next minor version: `startStudy`, `getRatingPreview` and `rateCard` can answer `VALIDATION_FAILED` (paused or finished session, card outside the session, card not studyable) or `DELETED`; `setFavoriteAssociation` and `resolveWordLink` can answer `DELETED` for a deleted note.
 
+## Changes in v1.17 (Russian, deck study order, 2026-12-14)
+
+- Minor (additive), with the documented deviation of v1.13: `TargetLanguage` and `NativeLanguage` gain `ru` (new members of output enums, accepted because frontend and backend ship as one app). Speech asks the native engine for `ru` voices too.
+- Content (no DTO change): a deck manifest may carry `studyOrder` (`preset` | `sequential`; absent = `preset`) and `studyFirst` (bool, absent = false). A `sequential` deck introduces its new cards in the order of its notes file, whatever the preset's new-card order (Random included). A `studyFirst` deck opens every session: its due learning cards, then its reviews, then its new cards come before any other card; a session over a studied deck also takes the `studyFirst` decks of the same language pair (native + target) that lie outside it, each as a root with its own daily limits. "All decks" sessions take them anyway. Both flags are set again from the manifest at each install or import and are written by deck export.
+- Schema v12: `decks.sequential` and `decks.study_first` (0/1, default 0).
+
 ## Changes in v1.16 (AI generation queue, 2026-12-10)
 
 - Minor (additive). New query `getGenerationQueue` (`get_generation_queue`, no input → `GenerationQueueDto { paused, running, items, callsToday, dailyLimit }`) and mutation `updateGenerationQueue` (`update_generation_queue`, `UpdateGenerationQueueInput { operationId, action, requestId }` → `GenerationQueueDto`).
