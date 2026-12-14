@@ -4,13 +4,23 @@ All notable changes to LanguaLinker. Versions follow `X.Y.Z` / `X.Y.Z-(alpha|bet
 
 ## [Unreleased]
 
+## [0.6.2-beta.1] — 2026-12-14
+
+GitHub pre-release for testers, like 0.6.1-beta.1: not for store upload. No content update; progress stays. Russian deck archives from the decks repository need this version to import.
+
 ### Added
 - Extended associations from the AI provider, including the built-in Bielik model: under Associations choose **Basic**, **Extended** or **Both** before Generate. The extended version (pronunciation or key words, a story, practice sentences, grammar) is added to the favorite association and shows collapsed under it; on the phone it takes a few minutes and studying goes on meanwhile. Contract 1.15.
 - Deleting several decks at once: Home → Decks → Select, tick the decks, then Delete. One confirmation names the decks (subdecks included) and cards that go.
 - AI generation queue: Settings → **Generation queue** lists every requested association and extended text. Requests now run one at a time, in the order shown; you can pause and resume the queue, move a waiting request up, down or to the top, cancel it, try a failed one again, generate a finished one again and clear finished ones. Tapping a request opens the card it generates for. Contract 1.16.
 - While the queue works, a pulsing sparkle at the top of the screen leads to it, and on Android an ongoing notification ("Generating associations") shows that associations are being generated in the background; tapping it opens the queue. The notification also keeps the app alive while it generates in the background. Android 13 and newer show it only with notifications allowed; the queue screen offers to allow them.
 
+- Russian as a language to learn (decks, speech, deck archives). Contract 1.17.
+- Russian as your language (Settings → Languages): explanations and generated associations in Russian. The app's own texts stay in English.
+- Deck archives can fix the study order: a deck marked `studyOrder: "sequential"` introduces new cards in its own order, whatever the preset says, and a deck marked `studyFirst` (such as the Russian alphabet) opens every session of its language: its cards come first, also when you study the words or sentences deck of the same language.
+
 ### Changed
+- Grammar tips show their Markdown formatting (bold, italics, lists, paragraphs) on the Grammar screen and on the card, instead of the raw `**` and `-` marks.
+- The study button "Undo last rating" is now a yellow **Undo** button.
 - Several Generate taps no longer run side by side: each request waits for the previous one (the built-in Bielik model was slowed down by parallel requests).
 - Pausing the queue or cancelling a request stops the built-in Bielik model within a few seconds, also while it is still reading a long prompt.
 - The onboarding wizard ("Set up languages and decks") is hidden for now. With no decks yet, Home leads to Settings → Import and export to import deck archives; deleting everything also returns to Home.
