@@ -151,6 +151,9 @@ mod platform {
             let name = match plan.language {
                 UiLanguage::Pl => "Przypomnienia o nauce",
                 UiLanguage::En => "Study reminders",
+                UiLanguage::De => "Lernerinnerungen",
+                UiLanguage::Es => "Recordatorios de estudio",
+                UiLanguage::Ru => "Напоминания об учёбе",
             };
             let channel = Channel::builder(CHANNEL_ID, name)
                 .importance(Importance::Default)

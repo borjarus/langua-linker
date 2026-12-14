@@ -9,6 +9,9 @@ export const pl: LocaleResource = {
   language: {
     pl: 'Polski',
     en: 'English',
+    de: 'Deutsch',
+    es: 'Español',
+    ru: 'Русский',
   },
   nav: {
     primary: 'Nawigacja główna',

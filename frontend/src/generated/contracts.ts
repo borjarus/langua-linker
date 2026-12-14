@@ -892,7 +892,7 @@ maturity: MaturityDto, matureThresholdDays: number, trueRetention: TrueRetention
  */
 difficultyStability: Array<DifficultyStabilityPointDto>, streakDays: number, longestStreakDays: number, generatedAt: string, };
 
-export type UiLanguage = "pl" | "en";
+export type UiLanguage = "pl" | "en" | "de" | "es" | "ru";
 
 export type ThemePreference = "system" | "light" | "dark";
 

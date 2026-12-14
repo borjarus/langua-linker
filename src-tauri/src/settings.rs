@@ -125,6 +125,9 @@ fn ui_language_dto(language: app_settings::UiLanguage) -> UiLanguage {
     match language {
         app_settings::UiLanguage::Pl => UiLanguage::Pl,
         app_settings::UiLanguage::En => UiLanguage::En,
+        app_settings::UiLanguage::De => UiLanguage::De,
+        app_settings::UiLanguage::Es => UiLanguage::Es,
+        app_settings::UiLanguage::Ru => UiLanguage::Ru,
     }
 }
 
@@ -132,6 +135,9 @@ fn domain_ui_language(language: UiLanguage) -> app_settings::UiLanguage {
     match language {
         UiLanguage::Pl => app_settings::UiLanguage::Pl,
         UiLanguage::En => app_settings::UiLanguage::En,
+        UiLanguage::De => app_settings::UiLanguage::De,
+        UiLanguage::Es => app_settings::UiLanguage::Es,
+        UiLanguage::Ru => app_settings::UiLanguage::Ru,
     }
 }
 

@@ -35,7 +35,9 @@ function readPreferences(profile: AppProfile): LocalPreferences {
   const language = read('language')
   const theme = read('theme')
   const textScale = read('textScale')
-  const browserLanguage: UiLanguage = typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('en') ? 'en' : 'pl'
+  // The device language when the app speaks it; Polish otherwise.
+  const prefix = typeof navigator !== 'undefined' ? navigator.language.toLowerCase().slice(0, 2) : ''
+  const browserLanguage: UiLanguage = UI_LANGUAGES.find((candidate) => candidate === prefix) ?? 'pl'
   return {
     language: UI_LANGUAGES.includes(language as UiLanguage) ? (language as UiLanguage) : browserLanguage,
     theme: theme === 'light' || theme === 'dark' || theme === 'system' ? theme : 'system',

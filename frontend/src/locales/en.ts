@@ -7,6 +7,9 @@ export const en = {
   language: {
     pl: 'Polski',
     en: 'English',
+    de: 'Deutsch',
+    es: 'Español',
+    ru: 'Русский',
   },
   nav: {
     primary: 'Main navigation',

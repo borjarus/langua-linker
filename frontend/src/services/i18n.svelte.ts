@@ -1,12 +1,15 @@
 import i18next, { type i18n as I18nInstance } from 'i18next'
 import type { UiLanguage } from '../api/types'
+import { de } from '../locales/de'
 import { en } from '../locales/en'
+import { es } from '../locales/es'
 import { pl } from '../locales/pl'
+import { ru } from '../locales/ru'
 import type { TranslationKey } from '../locales/types'
 
 export type TranslationValues = Record<string, string | number>
 
-export const UI_LANGUAGES: readonly UiLanguage[] = ['pl', 'en']
+export const UI_LANGUAGES: readonly UiLanguage[] = ['pl', 'en', 'de', 'es', 'ru']
 
 /**
  * i18next core with a runes adapter: `t()` reads `language`, so any template or `$derived`
@@ -26,7 +29,13 @@ export class I18n {
     const instance = i18next.createInstance()
     const i18n = new I18n(instance, language)
     await instance.init({
-      resources: { en: { translation: en }, pl: { translation: pl } },
+      resources: {
+        en: { translation: en },
+        pl: { translation: pl },
+        de: { translation: de },
+        es: { translation: es },
+        ru: { translation: ru },
+      },
       lng: language,
       fallbackLng: 'en',
       supportedLngs: [...UI_LANGUAGES],

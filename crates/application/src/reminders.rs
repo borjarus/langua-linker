@@ -182,6 +182,50 @@ pub fn text(language: settings::UiLanguage, slot: &ReminderSlot) -> (String, Str
                 "New words are waiting. A few minutes is enough.".to_owned()
             },
         ),
+        UiLanguage::De => (
+            "Zeit zum Lernen".to_owned(),
+            if slot.reviews > 0 {
+                format!(
+                    "Etwa {} {} auf die Wiederholung.",
+                    slot.reviews,
+                    if slot.reviews == 1 {
+                        "Karte wartet"
+                    } else {
+                        "Karten warten"
+                    }
+                )
+            } else {
+                "Neue Wörter warten. Ein paar Minuten reichen.".to_owned()
+            },
+        ),
+        UiLanguage::Es => (
+            "Hora de estudiar".to_owned(),
+            if slot.reviews > 0 {
+                format!(
+                    "Unas {} {} esperando repaso.",
+                    slot.reviews,
+                    if slot.reviews == 1 {
+                        "tarjeta"
+                    } else {
+                        "tarjetas"
+                    }
+                )
+            } else {
+                "Te esperan palabras nuevas. Bastan unos minutos.".to_owned()
+            },
+        ),
+        UiLanguage::Ru => (
+            "Время учиться".to_owned(),
+            if slot.reviews > 0 {
+                format!(
+                    "Около {} {} ждут повторения.",
+                    slot.reviews,
+                    russian_cards(slot.reviews)
+                )
+            } else {
+                "Новые слова ждут. Хватит нескольких минут.".to_owned()
+            },
+        ),
     }
 }
 
@@ -193,6 +237,16 @@ fn polish_cards(count: u32) -> &'static str {
         "karty"
     } else {
         "kart"
+    }
+}
+
+/// "Около N …": the genitive after a numeral (около 1 карточки, около 2 карточек).
+fn russian_cards(count: u32) -> &'static str {
+    let (tens, ones) = (count % 100, count % 10);
+    if ones == 1 && tens != 11 {
+        "карточки"
+    } else {
+        "карточек"
     }
 }
 

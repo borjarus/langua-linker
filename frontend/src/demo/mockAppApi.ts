@@ -2501,8 +2501,14 @@ Obraz „${note.back}”.`
 
   previewReset(input: ResetPreviewInput) {
     return this.#query('previewReset', (): ResetPreviewDto => {
-      const polish = this.#settings.uiLanguage === 'pl'
-      const confirmationPhrase = input.scope === 'everything' ? (polish ? 'USUŃ WSZYSTKO' : 'DELETE EVERYTHING') : polish ? 'RESETUJ POSTĘP' : 'RESET PROGRESS'
+      const phrases = {
+        pl: ['RESETUJ POSTĘP', 'USUŃ WSZYSTKO'],
+        en: ['RESET PROGRESS', 'DELETE EVERYTHING'],
+        de: ['FORTSCHRITT ZURÜCKSETZEN', 'ALLES LÖSCHEN'],
+        es: ['RESTABLECER PROGRESO', 'BORRAR TODO'],
+        ru: ['СБРОСИТЬ ПРОГРЕСС', 'УДАЛИТЬ ВСЁ'],
+      } as const
+      const confirmationPhrase = phrases[this.#settings.uiLanguage][input.scope === 'everything' ? 1 : 0]
       const latest = [...this.#backups].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
       this.#resetPlan = { token: `reset-${this.#revision}-${input.scope}`, scope: input.scope, phrase: confirmationPhrase, backupsBefore: new Set(this.#backups.map((backup) => backup.id)) }
       return { scope: input.scope, counts: this.#collectionCounts(this.#collection), confirmationPhrase, latestBackupAt: latest?.createdAt ?? null, previewToken: this.#resetPlan.token }

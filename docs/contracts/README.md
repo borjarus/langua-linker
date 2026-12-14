@@ -75,7 +75,7 @@ Phase 7 extends the Rust side per command: the DTO deserializes its frozen input
 
 ## Changes in v1.17 (Russian, deck study order, 2026-12-14)
 
-- Minor (additive), with the documented deviation of v1.13: `TargetLanguage` and `NativeLanguage` gain `ru` (new members of output enums, accepted because frontend and backend ship as one app). Speech asks the native engine for `ru` voices too.
+- Minor (additive), with the documented deviation of v1.13: `TargetLanguage` and `NativeLanguage` gain `ru`, `UiLanguage` gains `de`, `es` and `ru` (new members of output enums, accepted because frontend and backend ship as one app). Speech asks the native engine for `ru` voices too.
 - Content (no DTO change): a deck manifest may carry `studyOrder` (`preset` | `sequential`; absent = `preset`) and `studyFirst` (bool, absent = false). A `sequential` deck introduces its new cards in the order of its notes file, whatever the preset's new-card order (Random included). A `studyFirst` deck opens every session: its due learning cards, then its reviews, then its new cards come before any other card; a session over a studied deck also takes the `studyFirst` decks of the same language pair (native + target) that lie outside it, each as a root with its own daily limits. "All decks" sessions take them anyway. Both flags are set again from the manifest at each install or import and are written by deck export.
 - Schema v12: `decks.sequential` and `decks.study_first` (0/1, default 0).
 

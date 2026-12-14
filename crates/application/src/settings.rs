@@ -44,6 +44,9 @@ pub enum UiLanguage {
     #[default]
     Pl,
     En,
+    De,
+    Es,
+    Ru,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -632,6 +635,12 @@ pub fn confirmation_phrase(language: UiLanguage, everything: bool) -> &'static s
         (UiLanguage::Pl, true) => "USUŃ WSZYSTKO",
         (UiLanguage::En, false) => "RESET PROGRESS",
         (UiLanguage::En, true) => "DELETE EVERYTHING",
+        (UiLanguage::De, false) => "FORTSCHRITT ZURÜCKSETZEN",
+        (UiLanguage::De, true) => "ALLES LÖSCHEN",
+        (UiLanguage::Es, false) => "RESTABLECER PROGRESO",
+        (UiLanguage::Es, true) => "BORRAR TODO",
+        (UiLanguage::Ru, false) => "СБРОСИТЬ ПРОГРЕСС",
+        (UiLanguage::Ru, true) => "УДАЛИТЬ ВСЁ",
     }
 }
 

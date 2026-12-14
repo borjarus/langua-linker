@@ -141,6 +141,12 @@ pub struct StatsDto {
 pub enum UiLanguage {
     Pl,
     En,
+    /// Since 1.17.
+    De,
+    /// Since 1.17.
+    Es,
+    /// Since 1.17.
+    Ru,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

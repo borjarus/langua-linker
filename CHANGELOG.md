@@ -15,7 +15,8 @@ GitHub pre-release for testers, like 0.6.1-beta.1: not for store upload. No cont
 - While the queue works, a pulsing sparkle at the top of the screen leads to it, and on Android an ongoing notification ("Generating associations") shows that associations are being generated in the background; tapping it opens the queue. The notification also keeps the app alive while it generates in the background. Android 13 and newer show it only with notifications allowed; the queue screen offers to allow them.
 
 - Russian as a language to learn (decks, speech, deck archives). Contract 1.17.
-- Russian as your language (Settings → Languages): explanations and generated associations in Russian. The app's own texts stay in English.
+- Russian as your language (Settings → Languages): explanations and generated associations in Russian.
+- The app speaks German, Spanish and Russian besides Polish and English (Settings → Languages → App language), study reminders included. On first start it follows the device language when it is one of these.
 - Deck archives can fix the study order: a deck marked `studyOrder: "sequential"` introduces new cards in its own order, whatever the preset says, and a deck marked `studyFirst` (such as the Russian alphabet) opens every session of its language: its cards come first, also when you study the words or sentences deck of the same language.
 
 ### Changed

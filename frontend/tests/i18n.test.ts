@@ -2,8 +2,11 @@ import { screen } from '@testing-library/svelte'
 import { flushSync } from 'svelte'
 import { describe, expect, it } from 'vitest'
 import { ERROR_CODES } from '../src/api/types'
+import { de } from '../src/locales/de'
 import { en } from '../src/locales/en'
+import { es } from '../src/locales/es'
 import { pl } from '../src/locales/pl'
+import { ru } from '../src/locales/ru'
 import { PLURAL_SUFFIXES, type LocaleResource } from '../src/locales/types'
 import { I18n } from '../src/services/i18n.svelte'
 import LanguageProbe from './fixtures/LanguageProbe.svelte'
@@ -35,42 +38,49 @@ function shape(resource: LocaleResource) {
   return { plain, plurals }
 }
 
+const TRANSLATIONS = [
+  ['pl', pl],
+  ['de', de],
+  ['es', es],
+  ['ru', ru],
+] as const
+
 describe('locale resources', () => {
   const english = shape(en as unknown as LocaleResource)
-  const polish = shape(pl)
 
-  it('have identical non-plural keys in PL and EN', () => {
-    expect([...polish.plain].sort()).toEqual([...english.plain].sort())
+  it.each(TRANSLATIONS)('have identical non-plural keys in %s and en', (_language, resource) => {
+    expect([...shape(resource).plain].sort()).toEqual([...english.plain].sort())
   })
 
-  it('have the same plural base keys', () => {
-    expect([...polish.plurals.keys()].sort()).toEqual([...english.plurals.keys()].sort())
+  it.each(TRANSLATIONS)('have the same plural base keys in %s and en', (_language, resource) => {
+    expect([...shape(resource).plurals.keys()].sort()).toEqual([...english.plurals.keys()].sort())
   })
 
-  it.each([
-    ['pl', polish],
-    ['en', english],
-  ] as const)('define every CLDR plural category required by %s', (language, locale) => {
+  it.each([...TRANSLATIONS, ['en', en as unknown as LocaleResource]] as const)('define every CLDR plural category required by %s', (language, resource) => {
     const required = new Intl.PluralRules(language).resolvedOptions().pluralCategories
-    for (const [base, categories] of locale.plurals) {
+    for (const [base, categories] of shape(resource).plurals) {
       for (const category of required) expect(categories.has(category), `${language}:${base}_${category}`).toBe(true)
     }
   })
 
   it('translate every error code', () => {
-    for (const code of ERROR_CODES) {
-      expect(flatten(en as unknown as LocaleResource).has(`errors.${code}`), code).toBe(true)
-      expect(flatten(pl).has(`errors.${code}`), code).toBe(true)
+    for (const [, resource] of [...TRANSLATIONS, ['en', en as unknown as LocaleResource]] as const) {
+      for (const code of ERROR_CODES) expect(flatten(resource).has(`errors.${code}`), code).toBe(true)
     }
   })
 
-  it('keep interpolation placeholders aligned between languages', () => {
+  it.each(TRANSLATIONS)('keep interpolation placeholders of %s aligned with en', (_language, resource) => {
     const placeholders = (text: string) => [...text.matchAll(/{{(\w+)(?:,[^}]*)?}}/g)].map((match) => match[1]).sort()
     const english = flatten(en as unknown as LocaleResource)
-    for (const [key, text] of flatten(pl)) {
+    for (const [key, text] of flatten(resource)) {
       const base = key.replace(PLURAL, '')
-      const counterpart = english.get(key) ?? english.get(`${base}_other`)
-      if (counterpart) expect(placeholders(text), key).toEqual(placeholders(counterpart))
+      // A plural form may follow the same English form or English `_other`: Russian `_one`
+      // also covers 21, 31… and so names the count where English "one" does not.
+      const counterparts = [english.get(key), base === key ? undefined : english.get(`${base}_other`)].filter((text) => text !== undefined)
+      if (counterparts.length > 0) {
+        const found = placeholders(text)
+        expect(counterparts.map(placeholders), key).toContainEqual(found)
+      }
     }
   })
 })
