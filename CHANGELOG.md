@@ -4,6 +4,21 @@ All notable changes to LanguaLinker. Versions follow `X.Y.Z` / `X.Y.Z-(alpha|bet
 
 ## [Unreleased]
 
+## [0.6.3-beta.1] — 2026-12-31
+
+GitHub pre-release for testers, like 0.6.2-beta.1: not for store upload. No content update; progress stays.
+
+### Added
+- The rating buttons show the exact number of days under an interval rounded to months, such as "2 months (52 days)": Hard and Good could both read "2 months" while being weeks apart.
+- Rating by holding the card: press and hold a free spot of the study card and four icons (Again, Hard, Good, Easy) open above the finger; tapping one rates the card. Holding the question shows the answer first. Holding text still selects it.
+- The study screen splits the cards left into new and review cards in the colors of their tags, such as "19 cards left (N:5, R:14)"; cards in learning are added (L) when there are any.
+
+### Changed
+- The Edit button of the study card moved to the line with the deck name.
+
+### Fixed
+- Grammar tips, extended associations and cards show the rest of Markdown too: strikethrough (`~~in~~`), nested, numbered and task lists, tables, code, links (as text) and `_italics_`.
+
 ## [0.6.2-beta.1] — 2026-12-14
 
 GitHub pre-release for testers, like 0.6.1-beta.1: not for store upload. No content update; progress stays. Russian deck archives from the decks repository need this version to import.

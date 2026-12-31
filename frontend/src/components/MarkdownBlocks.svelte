@@ -19,11 +19,33 @@
       {#each block.lines as line, lineIndex (lineIndex)}{#if lineIndex > 0}<br />{/if}<RichText text={line} />{/each}
     </p>
   {:else if block.kind === 'list'}
-    <ul class="md-list">
+    <svelte:element this={block.ordered ? 'ol' : 'ul'} class="md-list" start={block.ordered && block.start !== 1 ? block.start : undefined}>
       {#each block.items as item, itemIndex (itemIndex)}
-        <li><RichText text={item} /></li>
+        <li class:md-task={item.checked !== null}>
+          {#if item.checked !== null}<span class="md-check">{item.checked ? '☑' : '☐'}</span>{/if}
+          <MarkdownBlocks blocks={item.blocks} />
+        </li>
       {/each}
-    </ul>
+    </svelte:element>
+  {:else if block.kind === 'code'}
+    <pre class="md-code"><code>{block.text}</code></pre>
+  {:else if block.kind === 'table'}
+    <div class="md-table">
+      <table>
+        <thead>
+          <tr>
+            {#each block.header as cell, column (column)}<th scope="col" style:text-align={block.align[column]}><RichText text={cell} /></th>{/each}
+          </tr>
+        </thead>
+        <tbody>
+          {#each block.rows as row, rowIndex (rowIndex)}
+            <tr>
+              {#each row as cell, column (column)}<td style:text-align={block.align[column]}><RichText text={cell} /></td>{/each}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
   {:else if block.kind === 'quote'}
     <blockquote class="md-quote"><MarkdownBlocks blocks={block.blocks} /></blockquote>
   {:else}
@@ -51,6 +73,46 @@
     margin: 0 0 var(--space-2);
     padding-inline-start: 1.25rem;
     line-height: 1.5;
+  }
+
+  .md-list :global(.md-paragraph),
+  .md-list :global(.md-list) {
+    margin-bottom: 0;
+  }
+
+  .md-task {
+    list-style: none;
+  }
+
+  .md-check {
+    float: inline-start;
+    margin-inline-start: -1.25rem;
+  }
+
+  .md-code {
+    margin: 0 0 var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    overflow-x: auto;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-sunken);
+    font-size: 0.92em;
+  }
+
+  .md-table {
+    margin: 0 0 var(--space-2);
+    overflow-x: auto;
+  }
+
+  .md-table table {
+    border-collapse: collapse;
+  }
+
+  .md-table th,
+  .md-table td {
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--color-border);
+    text-align: start;
+    overflow-wrap: normal;
   }
 
   .md-quote {

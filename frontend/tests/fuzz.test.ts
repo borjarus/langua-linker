@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { deepLinkToPath, matchPath, parseHash } from '../src/app/routes'
 import { inlineRuns, stripInlineMarkdown } from '../src/services/markdown'
+import { parseBlocks } from '../src/services/markdownBlocks'
 
 /**
  * Plan Phase 16 step 10: fuzzing of the renderer and the external-input parsers of the WebView.
@@ -22,8 +23,8 @@ function generator(seed: number) {
 }
 
 const RUNS = 3_000
-const MARKDOWN_ALPHABET = ['*', '*', '_', '_', '\\', 'a', 'ż', ' ', '\n', '😀', '<', '>', '"', 'é']
-const MARKERS = new Set(['*', '_', '\\'])
+const MARKDOWN_ALPHABET = ['*', '*', '_', '_', '~', '~~', '`', '\\', 'a', 'ż', ' ', '\n', '😀', '<', '>', '"', 'é']
+const MARKERS = new Set(['*', '_', '~', '`', '\\'])
 
 describe('fuzz: inline Markdown renderer', () => {
   it('never throws, keeps runs ordered inside the source and only drops marker characters', () => {
@@ -54,6 +55,18 @@ describe('fuzz: inline Markdown renderer', () => {
 })
 
 const URL_PARTS = ['langualinker:', '//', 'app', 'evil.com', '/', 'deck', 'card', 'study', 'settings', 'diagnostics', 'gallery', '12', '%2F', '%00', '..', '?', 'x=1', '#', 'javascript:', 'https:', '@', ':', 'ż', ' ']
+
+describe('fuzz: block Markdown parser', () => {
+  it('never throws and always ends', () => {
+    const random = generator(0xb10c)
+    const alphabet = ['- ', '1. ', '> ', '# ', '| ', '|-|', '```', '~~~', '---', '  ', '\t', '\n', '\n', 'a', '[x] ', '[a](b)', '![', '*', '\\']
+    for (let run = 0; run < RUNS; run += 1) {
+      const source = random.text(alphabet, 40)
+      expect(Array.isArray(parseBlocks(source)), JSON.stringify(source)).toBe(true)
+    }
+    expect(parseBlocks('>'.repeat(20_000))).toHaveLength(1)
+  })
+})
 
 describe('fuzz: deep links and hash routes', () => {
   it('maps only langualinker://app links of allowed routes and never yields a foreign target', () => {

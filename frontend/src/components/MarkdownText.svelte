@@ -2,7 +2,7 @@
   import { parseBlocks } from '../services/markdownBlocks'
   import MarkdownBlocks from './MarkdownBlocks.svelte'
 
-  /** Block Markdown (paragraphs, lists, headings, `**bold**`) rendered as text nodes, never HTML. */
+  /** Block Markdown (paragraphs, lists, tables, headings, inline styles) rendered as text nodes, never HTML. */
   let { text, lang }: { text: string; lang?: string } = $props()
   const blocks = $derived(parseBlocks(text.normalize('NFC')))
 </script>

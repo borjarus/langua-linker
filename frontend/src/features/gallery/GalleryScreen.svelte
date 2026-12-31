@@ -37,6 +37,16 @@
       Easy: { intervalSeconds: 4 * 86_400, dueAt: '2026-03-06T08:00:00.000Z' },
     },
   }
+  /** Mature card: Hard and Good round to the same months, so the days show under them. */
+  const maturePreview: RatingPreviewDto = {
+    ...preview,
+    intervals: {
+      Again: { intervalSeconds: 600, dueAt: '2026-03-02T08:10:00.000Z' },
+      Hard: { intervalSeconds: 47 * 86_400, dueAt: '2026-04-18T08:00:00.000Z' },
+      Good: { intervalSeconds: 71 * 86_400, dueAt: '2026-05-12T08:00:00.000Z' },
+      Easy: { intervalSeconds: 122 * 86_400, dueAt: '2026-07-02T08:00:00.000Z' },
+    },
+  }
   const association = (id: string, status: AssociationDto['status'], provenance: AssociationDto['provenance'], favorite = false): AssociationDto => ({
     id, noteId: 'n1', text: '„Kul się, szrank!” — chłód z lodówki każe się skulić ❄️', provenance, favorite, status, model: null, error: null,
   })
@@ -106,6 +116,7 @@
     <p class="sentence"><LinkedText text={sentence} {links} lang="de" onselect={(selected) => toasts.show(selected.surface)} /></p>
     <RatingButtonRow {preview} selected={null} onrate={(rating) => (lastRating = rating)} />
     {#if lastRating}<p class="muted" role="status">{i18n.t(`study.ratings.${lastRating}`)}</p>{/if}
+    <RatingButtonRow preview={maturePreview} onrate={(rating) => (lastRating = rating)} />
     <RatingButtonRow preview={null} disabled onrate={() => {}} />
     <AssociationPanel {associations} expanded ongenerate={() => {}} onfavorite={() => {}} />
     <GrammarTipList {tips} />

@@ -1,8 +1,9 @@
 /**
- * Inline Markdown of card text: `**bold**`, `__bold__` and `*italic*` (a single `_` is left alone:
- * it appears inside ordinary words).
- * Nothing else is interpreted and no HTML is produced — the result is styled runs of plain text,
- * rendered with Svelte text nodes. Unmatched markers stay literal; `\*` and `\_` are literal.
+ * Inline Markdown: `**bold**`, `__bold__`, `*italic*`, `_italic_` (only around whole words, so
+ * `snake_case` stays), `~~strikethrough~~` (a single `~` is text), `` `code` ``, `[links](url)` and
+ * `![images](url)`. Links and images show their text only: nothing navigates out of the app.
+ * No HTML is produced — the result is styled runs of plain text, rendered with Svelte text nodes.
+ * Unmatched markers stay literal; a backslash makes the punctuation after it literal.
  *
  * Indices are UTF-16 offsets into the **source** text (word links store ranges in the source,
  * markers included), so runs can be intersected with link ranges.
@@ -15,13 +16,19 @@ export interface StyledRun {
   text: string
   bold: boolean
   italic: boolean
+  strike: boolean
+  code: boolean
+  link: boolean
 }
 
-interface Marks {
-  hidden: boolean[]
-  bold: boolean[]
-  italic: boolean[]
-}
+const STYLES = ['bold', 'italic', 'strike', 'code', 'link'] as const
+type Style = (typeof STYLES)[number]
+type Marks = Record<Style | 'hidden', boolean[]>
+
+const ESCAPABLE = /[!-/:-@[-`{-~]/u
+const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u
+/** `[text](url)` or `![alt](url "title")`; the text has no brackets, so `[x]` transcriptions stay. */
+const LINK = /!?\[([^[\]\n]+)\]\((?:[^\s()]|\([^\s()]*\))+(?:\s+"[^"\n]*")?\)/gu
 
 function isSpace(char: string | undefined): boolean {
   return char === undefined || /\s/u.test(char)
@@ -29,28 +36,76 @@ function isSpace(char: string | undefined): boolean {
 
 function mark(text: string): Marks {
   const length = text.length
-  const marks: Marks = { hidden: Array<boolean>(length).fill(false), bold: Array<boolean>(length).fill(false), italic: Array<boolean>(length).fill(false) }
+  const none = () => Array<boolean>(length).fill(false)
+  const marks: Marks = { hidden: none(), bold: none(), italic: none(), strike: none(), code: none(), link: none() }
   // Escapes: the backslash is hidden, the next character is literal.
   const literal = Array<boolean>(length).fill(false)
   for (let index = 0; index < length - 1; index += 1) {
-    if (text[index] === '\\' && (text[index + 1] === '*' || text[index + 1] === '_') && !literal[index]) {
+    if (text[index] === '\\' && ESCAPABLE.test(text[index + 1] ?? '') && !literal[index]) {
       marks.hidden[index] = true
       literal[index + 1] = true
     }
   }
   const free = (index: number) => !marks.hidden[index] && !literal[index]
+
+  // Code spans first: everything inside is literal, backslashes included.
+  for (let index = 0; index < length; index += 1) {
+    if (text[index] !== '`' || !free(index)) continue
+    let size = 1
+    while (text[index + size] === '`') size += 1
+    let close = index + size
+    while (close < length) {
+      if (text[close] !== '`') {
+        close += 1
+        continue
+      }
+      let run = 1
+      while (text[close + run] === '`') run += 1
+      if (run === size) break
+      close += run
+    }
+    if (close >= length) {
+      index += size - 1
+      continue
+    }
+    for (let offset = 0; offset < size; offset += 1) {
+      marks.hidden[index + offset] = true
+      marks.hidden[close + offset] = true
+    }
+    for (let inner = index + size; inner < close; inner += 1) {
+      marks.hidden[inner] = false
+      marks.code[inner] = true
+      literal[inner] = true
+    }
+    index = close + size - 1
+  }
+
+  for (const match of text.matchAll(LINK)) {
+    const from = match.index + match[0].indexOf('[')
+    const to = from + 1 + match[1]!.length
+    const end = match.index + match[0].length
+    if (!free(match.index) || !free(from) || !free(to) || marks.code[end - 1]) continue
+    for (let index = match.index; index <= from; index += 1) marks.hidden[index] = true
+    for (let index = from + 1; index < to; index += 1) marks.link[index] = true
+    for (let index = to; index < end; index += 1) marks.hidden[index] = true
+  }
+
   // A still-unused marker character next to a single marker makes it part of a run (`**`).
   const adjacent = (index: number, marker: string) => text[index] === marker && free(index)
 
   // Pairs of a marker; content non-empty and not starting/ending with whitespace.
-  const pairs = (marker: string, style: 'bold' | 'italic') => {
+  const pairs = (marker: string, style: Style) => {
     const size = marker.length
+    const char = marker[0]!
+    // `_` inside a word is a letter of it (`snake_case`), not a marker.
+    const inWord = (index: number) => marker === '_' && WORD_CHAR.test(text[index] ?? '')
     let index = 0
     while (index <= length - size) {
       const opens =
         text.startsWith(marker, index) &&
         [...Array(size).keys()].every((offset) => free(index + offset)) &&
         !isSpace(text[index + size]) &&
+        !inWord(index - 1) &&
         // A single marker must not be half of a double one.
         (size === 2 || !(adjacent(index - 1, marker) || adjacent(index + 1, marker)))
       if (!opens) {
@@ -63,8 +118,9 @@ function mark(text: string): Marks {
           text.startsWith(marker, candidate) &&
           [...Array(size).keys()].every((offset) => free(candidate + offset)) &&
           !isSpace(text[candidate - 1]) &&
+          !inWord(candidate + size) &&
           // `***` closing an inner italic: the bold closes on the last two stars.
-          (size === 2 ? text[candidate + 2] !== '*' : !(adjacent(candidate - 1, marker) || adjacent(candidate + 1, marker)))
+          (size === 2 ? text[candidate + 2] !== char : !(adjacent(candidate - 1, marker) || adjacent(candidate + 1, marker)))
         if (closes) {
           close = candidate
           break
@@ -84,7 +140,9 @@ function mark(text: string): Marks {
   }
   pairs('**', 'bold')
   pairs('__', 'bold')
+  pairs('~~', 'strike')
   pairs('*', 'italic')
+  pairs('_', 'italic')
   return marks
 }
 
@@ -95,14 +153,13 @@ export function inlineRuns(text: string): StyledRun[] {
   for (let index = 0; index < text.length; index += 1) {
     if (marks.hidden[index]) continue
     const char = text[index] ?? ''
-    const bold = marks.bold[index] === true
-    const italic = marks.italic[index] === true
+    const style = Object.fromEntries(STYLES.map((name) => [name, marks[name][index] === true])) as Record<Style, boolean>
     const last = runs.at(-1)
-    if (last && last.end === index && last.bold === bold && last.italic === italic) {
+    if (last && last.end === index && STYLES.every((name) => last[name] === style[name])) {
       last.end = index + 1
       last.text += char
     } else {
-      runs.push({ start: index, end: index + 1, text: char, bold, italic })
+      runs.push({ start: index, end: index + 1, text: char, ...style })
     }
   }
   return runs

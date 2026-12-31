@@ -89,4 +89,17 @@ export class I18n {
     if (seconds < 30 * 86_400) return this.t('interval.days', { count: Math.round(seconds / 86_400) })
     return this.t('interval.months', { count: Math.round(seconds / (30 * 86_400)) })
   }
+
+  /**
+   * The days behind an interval that `formatInterval` rounds to months ("2 months" is 45 to 74
+   * days, so two ratings can look the same); null for shorter intervals.
+   */
+  formatIntervalDays = (seconds: number): string | null =>
+    seconds < 30 * 86_400 ? null : this.t('interval.days', { count: Math.round(seconds / 86_400) })
+
+  /** Interval with its days when it is rounded to months: "2 months (52 days)". */
+  formatIntervalExact = (seconds: number): string => {
+    const days = this.formatIntervalDays(seconds)
+    return days ? `${this.formatInterval(seconds)} (${days})` : this.formatInterval(seconds)
+  }
 }

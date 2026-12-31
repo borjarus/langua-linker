@@ -26,7 +26,7 @@
 
   export type RichSegment =
     | { kind: 'run'; run: StyledRun }
-    | { kind: 'link'; link: WordLinkDto; bold: boolean; italic: boolean }
+    | { kind: 'link'; link: WordLinkDto; bold: boolean; italic: boolean; strike: boolean }
     /** A word without a link that the learner may link (`linkableWords`). */
     | { kind: 'word'; run: StyledRun }
 
@@ -97,7 +97,7 @@
       offset = end
       if (segment.kind === 'link') {
         const first = runs.find((run) => run.end > start && run.start < end)
-        result.push({ kind: 'link', link: segment.link, bold: first?.bold ?? false, italic: first?.italic ?? false })
+        result.push({ kind: 'link', link: segment.link, bold: first?.bold ?? false, italic: first?.italic ?? false, strike: first?.strike ?? false })
         continue
       }
       for (const run of runs) {
@@ -132,7 +132,7 @@
 <span {lang} dir="auto">
   {#each segments as segment, index (index)}
     {#if segment.kind === 'link'}
-      {#if segment.bold}<strong><WordLink link={segment.link} {onselect} /></strong>{:else if segment.italic}<em><WordLink link={segment.link} {onselect} /></em>{:else}<WordLink link={segment.link} {onselect} />{/if}
+      {#if segment.strike}<s><WordLink link={segment.link} {onselect} /></s>{:else if segment.bold}<strong><WordLink link={segment.link} {onselect} /></strong>{:else if segment.italic}<em><WordLink link={segment.link} {onselect} /></em>{:else}<WordLink link={segment.link} {onselect} />{/if}
     {:else if segment.kind === 'word' && onaddword}{@const run = segment.run}<UnlinkedWord {run} onselect={() => onaddword({ startIndex: run.start, endIndex: run.end, surface: run.text })} />{:else}<StyledText run={segment.run} />{/if}
   {/each}
 </span>

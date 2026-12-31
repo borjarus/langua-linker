@@ -106,6 +106,13 @@ describe('I18n service', () => {
     expect(i18n.formatNumber(50000).replace(/\s/gu, ' ')).toBe('50 000')
     expect(i18n.formatInterval(600)).toBe('10 minut')
     expect(i18n.formatInterval(4 * 86_400)).toBe('4 dni')
+    // Rounded to months, different ratings can read the same: the days tell them apart.
+    expect(i18n.formatInterval(47 * 86_400)).toBe(i18n.formatInterval(71 * 86_400))
+    expect(i18n.formatIntervalExact(47 * 86_400)).toBe('2 miesiące (47 dni)')
+    expect(i18n.formatIntervalExact(71 * 86_400)).toBe('2 miesiące (71 dni)')
+    expect(i18n.formatIntervalDays(30 * 86_400)).toBe('30 dni')
+    expect(i18n.formatIntervalDays(29 * 86_400)).toBeNull()
+    expect(i18n.formatIntervalExact(29 * 86_400)).toBe('29 dni')
     await i18n.setLanguage('en')
     expect(i18n.formatNumber(50000)).toBe('50,000')
     expect(i18n.formatInterval(86_400)).toBe('1 day')

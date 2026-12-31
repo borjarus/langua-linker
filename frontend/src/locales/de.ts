@@ -423,6 +423,12 @@ export const de: LocaleResource = {
     associationCount_other: '{{count, number}} Assoziationen',
     grammarCount_one: '{{count, number}} Grammatiktipp',
     grammarCount_other: '{{count, number}} Grammatiktipps',
+    /** Remaining cards by state: the first letter of `states`. */
+    countShort: {
+      New: 'N:{{value, number}}',
+      Review: 'W:{{value, number}}',
+      Learning: 'L:{{value, number}}',
+    },
     states: {
       New: 'Neu',
       Learning: 'Lernen',

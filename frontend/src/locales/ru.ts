@@ -465,6 +465,12 @@ export const ru: LocaleResource = {
     grammarCount_few: '{{count, number}} грамматические подсказки',
     grammarCount_many: '{{count, number}} грамматических подсказок',
     grammarCount_other: '{{count, number}} грамматической подсказки',
+    /** Remaining cards by state: the first letter of `states`. */
+    countShort: {
+      New: 'Н:{{value, number}}',
+      Review: 'П:{{value, number}}',
+      Learning: 'И:{{value, number}}',
+    },
     states: {
       New: 'Новая',
       Learning: 'Изучение',

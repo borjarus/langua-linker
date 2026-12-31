@@ -465,6 +465,12 @@ export const pl: LocaleResource = {
     grammarCount_few: '{{count, number}} wskazówki gramatyczne',
     grammarCount_many: '{{count, number}} wskazówek gramatycznych',
     grammarCount_other: '{{count, number}} wskazówki gramatycznej',
+    /** Remaining cards by state: the first letter of `states`. */
+    countShort: {
+      New: 'N:{{value, number}}',
+      Review: 'P:{{value, number}}',
+      Learning: 'W:{{value, number}}',
+    },
     states: {
       New: 'Nowa',
       Learning: 'W nauce',

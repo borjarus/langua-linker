@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { toErrorDto } from '../../api/errors'
-  import { RATINGS, type AssociationMode, type CardFlag, type ErrorDto, type Id, type WordLinkDto } from '../../api/types'
+  import { RATINGS, type AssociationMode, type CardFlag, type ErrorDto, type Id, type Rating, type WordLinkDto } from '../../api/types'
   import { useServices } from '../../app/context'
   import type { Route } from '../../app/routes'
   import AssociationPanel from '../../components/AssociationPanel.svelte'
@@ -18,6 +18,8 @@
   import Screen from '../shared/Screen.svelte'
   import { AssociationGenerator } from './associationGenerator.svelte'
   import CardActions, { type HidingAction } from './CardActions.svelte'
+  import { freeHold } from './freeHold'
+  import RatingReactions from './RatingReactions.svelte'
   import SpeakButton from './SpeakButton.svelte'
   import RichText from '../../components/RichText.svelte'
   import { speechText } from '../../services/markdown'
@@ -46,6 +48,17 @@
   let grammarOpen = $state<boolean | undefined>()
 
   const card = $derived(study.card)
+  /** What the remaining cards are; cards in learning only when there are any, so the parts add up. */
+  const split = $derived.by(() => {
+    const { counts } = study
+    if (!counts || counts.total === 0) return []
+    return [
+      { state: 'New' as const, count: counts.new },
+      { state: 'Review' as const, count: counts.review },
+      ...(counts.learning > 0 ? [{ state: 'Learning' as const, count: counts.learning }] : []),
+    ]
+  })
+  const SEPARATOR = ', '
   const title = $derived(study.deckName ?? (deckId === 'all' ? i18n.t('study.titleAll') : i18n.t('routes.study')))
   /** A word without a link opens the word sheet to link it (a sentence of the card's note). */
   function addWord(word: WordDraft) {
@@ -95,10 +108,14 @@
     target.querySelector('button')?.focus({ preventScroll: true })
   }
 
+  /** Rating bar opened by holding a free spot of the card; closed by the next card or a pause. */
+  let reactions = $state<{ y: number; cardId: Id } | null>(null)
+  const reactionsShown = $derived(reactions && reactions.cardId === card?.cardId && study.canRate ? reactions : null)
+
   // After user input, focus follows the content: the answer after reveal, the next question after a rating.
   $effect(() => {
     if (study.step === 0) return
-    void tick().then(() => untrack(() => (study.phase === 'question' ? questionEl : answerEl))?.focus())
+    void tick().then(() => untrack(() => (study.phase === 'question' ? questionEl : answerEl))?.focus({ preventScroll: reactions !== null }))
   })
 
   // Leave guard: ratings are saved, but leaving an open session should be a decision.
@@ -191,6 +208,18 @@
     if (report(await generator.favorite(noteId, associationId))) toasts.show(i18n.t('association.favoriteSaved'), 'success')
   }
 
+  /** Holding the question shows the answer too: a card is never rated unseen. */
+  function openReactions({ y }: { y: number }) {
+    if (!card || study.busy || study.paused) return
+    reactions = { y, cardId: card.cardId }
+    if (study.phase === 'question') void study.reveal()
+  }
+
+  function react(rating: Rating) {
+    reactions = null
+    void study.rate(rating)
+  }
+
   function onKeydown(event: KeyboardEvent) {
     if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || study.paused) return
     const target = event.target as HTMLElement | null
@@ -240,6 +269,12 @@
     <div class="progress">
       <p class="muted" aria-live="polite">
         {i18n.t('summary.reviewed', { count: study.reviewedCount })} · {i18n.t('study.remaining', { count: study.counts?.total ?? 0 })}
+        {#if split.length > 0}
+          <span class="split" aria-hidden="true"
+            >({#each split as part, index (part.state)}{#if index > 0}{SEPARATOR}{/if}<span class="split-{cardStateTone(part.state)}">{i18n.t(`study.countShort.${part.state}`, { value: part.count })}</span>{/each})</span
+          >
+          <span class="visually-hidden">{split.map((part) => `${i18n.t(`study.states.${part.state}`)}: ${part.count}`).join(SEPARATOR)}</span>
+        {/if}
       </p>
       <meter min="0" max={Math.max(study.total, 1)} value={study.reviewedCount} aria-label={i18n.t('study.progress')}></meter>
       {#if study.resumedWith > 0}<p class="muted">{i18n.t('study.resumed', { count: study.resumedWith })}</p>{/if}
@@ -269,11 +304,19 @@
         </button>
       </section>
     {:else}
-      <section class="card surface" aria-label={i18n.t('study.front')}>
-        <!-- Sessions over a parent deck or "all" mix decks: every card names its own. -->
-        {#if card.deckName}
-          <p class="deck-name muted" dir="auto"><Icon name="folder" /><span>{i18n.t('study.deckOfCard', { name: card.deckName })}</span></p>
+      <section class="card surface" aria-label={i18n.t('study.front')} use:freeHold={openReactions}>
+        {#if reactionsShown}
+          <RatingReactions y={reactionsShown.y} preview={study.preview} disabled={!study.canRate} onrate={react} onclose={() => (reactions = null)} />
         {/if}
+        <!-- Sessions over a parent deck or "all" mix decks: every card names its own. -->
+        <div class="card-head">
+          {#if card.deckName}
+            <p class="deck-name muted" dir="auto"><Icon name="folder" /><span>{i18n.t('study.deckOfCard', { name: card.deckName })}</span></p>
+          {/if}
+          <button type="button" class="btn btn-ghost edit-card" disabled={study.busy} onclick={edit} aria-label={i18n.t('study.actions.edit')}>
+            <Icon name="edit" /><span class="edit-label">{i18n.t('study.actions.editShort')}</span>
+          </button>
+        </div>
         <div class="row chips">
           <Chip label={i18n.t(`study.states.${card.state}`)} tone={cardStateTone(card.state)} />
           {#if card.direction === 'reverse'}<Chip label={i18n.t('study.reverse')} icon="refresh" />{/if}
@@ -295,9 +338,6 @@
               onclick={study.phase === 'question' ? undefined : () => jumpTo('grammar')}
             />
           {/if}
-          <button type="button" class="btn btn-ghost edit-card" disabled={study.busy} onclick={edit} aria-label={i18n.t('study.actions.edit')}>
-            <Icon name="edit" /><span class="edit-label">{i18n.t('study.actions.editShort')}</span>
-          </button>
         </div>
         <div class="front" tabindex="-1" bind:this={questionEl} lang={card.direction === 'forward' ? card.targetLanguage : 'pl'}>
           {#if card.capabilities.wordLinks && targetSide === 'front'}
@@ -401,7 +441,21 @@
     font-size: var(--text-sm);
   }
 
+  .split-info {
+    color: var(--color-info);
+  }
+
+  .split-highlight {
+    color: var(--color-highlight);
+  }
+
+  .split-info,
+  .split-highlight {
+    font-weight: var(--weight-bold);
+  }
+
   .card {
+    position: relative;
     display: grid;
     gap: var(--space-4);
     padding: var(--space-5) var(--space-5) var(--space-6);
@@ -412,13 +466,23 @@
     justify-content: center;
   }
 
+  /* With large text the button moves under the name instead of squeezing it. */
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
   .deck-name {
     display: flex;
+    flex: 1 1 8rem;
     align-items: center;
-    justify-content: center;
+    min-width: 0;
     gap: var(--space-1);
     margin: 0;
     font-size: var(--text-sm);
+    text-align: start;
     overflow-wrap: anywhere;
   }
 
@@ -465,7 +529,9 @@
   }
 
   .edit-card {
+    flex: none;
     margin-inline-start: auto;
+    padding-inline: var(--space-2);
     min-height: var(--touch-target);
   }
 </style>

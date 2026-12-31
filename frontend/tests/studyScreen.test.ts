@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../src/api/types'
 import Shell from '../src/app/Shell.svelte'
+import { HOLD_MS } from '../src/features/study/freeHold'
 import type { SpeechService } from '../src/services/speech'
 import { createTestServices, renderWith, type TestServicesOptions } from './helpers/services'
 
@@ -121,6 +122,57 @@ describe('study interaction', () => {
     expect(await screen.findByText('No more cards in this session.')).toBeInTheDocument()
     await fireEvent.click(screen.getByRole('button', { name: 'Session summary' }))
     await waitFor(() => expect(heading()).toHaveTextContent('Session summary'))
+    stop()
+  })
+
+  it('shows what the remaining cards are', async () => {
+    const { session, stop } = await openStudy('1')
+    const { new: fresh, review, learning } = session.counts
+    expect(document.querySelector('.split')?.textContent).toBe(`(N:${fresh}, R:${review}${learning > 0 ? `, L:${learning}` : ''})`)
+    stop()
+  })
+
+  it('the edit button sits in the line of the deck name', async () => {
+    const { stop } = await openStudy('1')
+    expect(document.querySelector('.card-head .deck-name')).toBeInTheDocument()
+    expect(document.querySelector('.card-head .edit-card')).toBeInTheDocument()
+    stop()
+  })
+
+  it('holding a free spot of the card opens the rating bar; a tap, a move or a word does not', async () => {
+    const { services, stop } = await openStudy('1')
+    const rateSpy = vi.spyOn(services.api, 'rateCard')
+    const cardEl = document.querySelector<HTMLElement>('.card')!
+    const bar = () => document.querySelector<HTMLElement>('.reactions')
+    // jsdom has no PointerEvent; a MouseEvent carries the same button and position.
+    const press = (target: Element) => target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 5, clientY: 5 }))
+    const hold = () => new Promise((resolve) => setTimeout(resolve, HOLD_MS + 80))
+
+    press(cardEl)
+    await fireEvent.pointerUp(cardEl)
+    await hold()
+    expect(bar()).toBeNull()
+
+    press(screen.getByRole('button', { name: 'Edit note' }))
+    await hold()
+    expect(bar()).toBeNull()
+
+    press(cardEl)
+    await hold()
+    await fireEvent.pointerUp(cardEl)
+    // The answer is shown with the bar, so the card is not rated unseen.
+    expect(document.querySelector('.back')).toBeInTheDocument()
+    expect(within(bar()!).getAllByRole('button')).toHaveLength(4)
+    await fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(bar()).toBeNull()
+
+    press(cardEl)
+    await hold()
+    await fireEvent.click(within(bar()!).getByRole('button', { name: /^Easy/ }))
+    await waitFor(() => expect(rateSpy).toHaveBeenCalledWith(expect.objectContaining({ rating: 'Easy' })))
+    await screen.findByRole('button', { name: 'Show answer' })
+    expect(bar()).toBeNull()
+    expect(rateSpy).toHaveBeenCalledTimes(1)
     stop()
   })
 

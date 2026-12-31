@@ -20,20 +20,22 @@
   <span id={groupId} class="visually-hidden">{i18n.t('study.rateGroup')}</span>
   {#each RATINGS as rating, index (rating)}
     {@const name = i18n.t(`study.ratings.${rating}`)}
-    {@const interval = preview ? i18n.formatInterval(preview.intervals[rating].intervalSeconds) : null}
+    {@const seconds = preview?.intervals[rating].intervalSeconds ?? null}
+    {@const days = seconds === null ? null : i18n.formatIntervalDays(seconds)}
     <button
       type="button"
       class="btn rating rating-{rating.toLowerCase()}"
       class:selected={selected === rating}
       {disabled}
       aria-keyshortcuts={String(index + 1)}
-      aria-label={interval ? i18n.t('study.ratingWithInterval', { rating: name, interval }) : name}
+      aria-label={seconds === null ? name : i18n.t('study.ratingWithInterval', { rating: name, interval: i18n.formatIntervalExact(seconds) })}
       onclick={() => {
         if (!disabled) onrate(rating)
       }}
     >
       <span class="name">{name}</span>
-      {#if interval}<span class="interval" aria-hidden="true">{interval}</span>{/if}
+      {#if seconds !== null}<span class="interval" aria-hidden="true">{i18n.formatInterval(seconds)}</span>{/if}
+      {#if days}<span class="interval days" aria-hidden="true">({days})</span>{/if}
     </button>
   {/each}
 </div>
@@ -65,6 +67,10 @@
     color: var(--color-text-muted);
     font-size: var(--text-xs);
     font-weight: var(--weight-regular);
+  }
+
+  .days {
+    font-size: calc(var(--text-xs) * 0.875);
   }
 
   .rating-again {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useServices } from '../app/context'
   import type { StyledRun } from '../services/markdown'
+  import StyledText from './StyledText.svelte'
 
   interface Props {
     /** The word as shown, with its source range and style. */
@@ -21,7 +22,7 @@
 <!-- A word the content left without a link: tapping it offers to link it to a word note. An inline
      span like WordLink, so the punctuation after it never wraps onto the next line. -->
 <span role="button" tabindex="0" class="word" aria-label={i18n.t('wordLink.addLabel', { word: run.text })} aria-haspopup="dialog" onclick={onselect} {onkeydown}
-  >{#if run.bold && run.italic}<strong><em>{run.text}</em></strong>{:else if run.bold}<strong>{run.text}</strong>{:else if run.italic}<em>{run.text}</em>{:else}{run.text}{/if}</span
+  ><StyledText {run} /></span
 >
 
 <style>

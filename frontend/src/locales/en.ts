@@ -421,6 +421,12 @@ export const en = {
     associationCount_other: '{{count, number}} associations',
     grammarCount_one: '{{count, number}} grammar tip',
     grammarCount_other: '{{count, number}} grammar tips',
+    /** Remaining cards by state: the first letter of `states`. */
+    countShort: {
+      New: 'N:{{value, number}}',
+      Review: 'R:{{value, number}}',
+      Learning: 'L:{{value, number}}',
+    },
     states: {
       New: 'New',
       Learning: 'Learning',

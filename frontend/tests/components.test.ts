@@ -37,6 +37,18 @@ describe('RatingButtonRow', () => {
     expect(within(group).getAllByRole('button')).toHaveLength(4)
   })
 
+  it('tells apart intervals that round to the same number of months', async () => {
+    const services = await createTestServices({ language: 'pl' })
+    const days = (count: number) => ({ intervalSeconds: count * 86_400, dueAt: '2026-03-01T00:00:00.000Z' })
+    const intervals = { Again: { intervalSeconds: 600, dueAt: '2026-01-01T00:10:00.000Z' }, Hard: days(47), Good: days(71), Easy: days(122) }
+    renderWith(RatingButtonRow, services, { preview: { ...preview, intervals }, onrate: vi.fn() })
+    const hard = screen.getByRole('button', { name: 'Trudne — następna powtórka za 2 miesiące (47 dni)' })
+    const good = screen.getByRole('button', { name: 'Dobrze — następna powtórka za 2 miesiące (71 dni)' })
+    expect(within(hard).getByText('(47 dni)')).toBeInTheDocument()
+    expect(within(good).getByText('(71 dni)')).toBeInTheDocument()
+    expect(within(screen.getByRole('button', { name: /^Jeszcze raz/ })).queryByText(/\(/)).toBeNull()
+  })
+
   it('is disabled while saving', async () => {
     const services = await createTestServices({ language: 'pl' })
     const onrate = vi.fn()

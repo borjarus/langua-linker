@@ -23,6 +23,20 @@ describe('inline Markdown of card text', () => {
     ])
   })
 
+  it('renders strikethrough, code, links and underscore italics', () => {
+    const kinds = (text: string) => inlineRuns(text).map((run) => [run.text, (['bold', 'italic', 'strike', 'code', 'link'] as const).filter((name) => run[name]).join('+')])
+    expect(kinds('nigdy ~~in~~ (np.')).toEqual([['nigdy ', ''], ['in', 'strike'], [' (np.', '']])
+    expect(kinds('nie: ~~I **listen** it~~')).toEqual([['nie: ', ''], ['I ', 'strike'], ['listen', 'bold+strike'], [' it', 'strike']])
+    expect(kinds('`a*b*` ``c`d``')).toEqual([['a*b*', 'code'], [' ', ''], ['c`d', 'code']])
+    expect(kinds('zob. [*Duden*](https://duden.de/a_b_c "D") i ![rys.](x.png)')).toEqual([['zob. ', ''], ['Duden', 'italic+link'], [' i ', ''], ['rys.', 'link']])
+    expect(kinds('_hier_, nicht snake_case_a')).toEqual([['hier', 'italic'], [', nicht snake_case_a', '']])
+    expect(kinds('***beide***')).toEqual([['beide', 'bold+italic']])
+  })
+
+  it('keeps single tildes and transcriptions in brackets', () => {
+    expect(stripInlineMarkdown('work ~ wirken, ~5 [x] [ɪç] (cho)')).toBe('work ~ wirken, ~5 [x] [ɪç] (cho)')
+  })
+
   it('leaves unmatched, spaced or escaped markers as text', () => {
     expect(stripInlineMarkdown('5 * 3 * 2')).toBe('5 * 3 * 2')
     expect(stripInlineMarkdown('**open')).toBe('**open')
